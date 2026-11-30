@@ -854,7 +854,7 @@ def build_release_report(
             "",
             "_Release diagnostics describe the published data; the upstream Release audit authorized publication._", 
             "",
-        ])
+        ]
         missing_stages = [r["stage"] for r in journey if r["stage_status"] != "read"]
         if missing_stages:
             lines.extend(["**Upstream stages not provided:** " + ", ".join(missing_stages), ""])

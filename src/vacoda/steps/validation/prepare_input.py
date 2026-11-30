@@ -3,9 +3,7 @@ vacoda.steps.validation.prepare_input
 
 Prepare the canonical Value output for the final VACODA Validation workflow.
 
-This module performs technical preparation only. Scientific validation,
-model-based quantity assessment, correction, imputation, and release
-decisions belong in later Validation workflow steps.
+This module performs technical preparation only to make sure that the Validation input is complete and consistent.
 """
 
 from __future__ import annotations
@@ -46,7 +44,6 @@ def prepare_validation_input(
     - performs only technical integrity checks required for downstream
       Validation steps.
 
-    No observations are removed for statistical or economic reasons here.
     """
 
     start = perf_counter()
@@ -286,7 +283,7 @@ def prepare_validation_input(
         #
         # Important:
         # Preserve the upstream dataset here.
-        # Validation-specific scientific transformations happen later.
+        # Validation-specific transformations happen later.
         # --------------------------------------------------------------
         input_sql = sql_literal(str(input_path))
         output_sql = sql_literal(str(output_path))

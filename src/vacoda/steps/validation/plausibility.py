@@ -1,13 +1,11 @@
 """
-
 vacoda.steps.validation.plausibility
 
-VACODA Validation: independently calibrate quantity and value plausibility.
+Independently calibrate quantity and value anomaly scores.
 
-Both targets share the same nominal outside rate and size-group methodology,
-but are fitted, calibrated and assessed independently. No observations are altered.
+Scores are empirical two-sided residual extremeness within predicted-size groups.
+No thresholds, bounds, or plausibility classifications are produced.
 """
-
 from __future__ import annotations
 
 from dataclasses import asdict, replace
@@ -35,13 +33,12 @@ KEYS = ("year", "exporter_iso", "importer_iso", "target_cmd")
 
 def _calibration_edges(
     prediction: np.ndarray,
-    tail: float,
     *,
     max_size_groups: int,
-    min_expected_rows_per_tail: int,
+    min_calibration_rows: int,
 ) -> np.ndarray:
-    """Adaptive predicted-size quantiles, each with sufficient tail evidence."""
-    minimum_rows = int(np.ceil(min_expected_rows_per_tail / tail))
+    """Predicted-size quantiles with enough reference observations per group."""
+    minimum_rows = max(1, int(min_calibration_rows))
     max_groups = min(max_size_groups, max(1, len(prediction) // minimum_rows))
     for count in range(max_groups, 1, -1):
         interior = np.unique(np.quantile(prediction, np.arange(1, count) / count))
@@ -67,6 +64,7 @@ def _predict_calibration_fold(*, model_cfg, training, holdout, model, logger):
     x_train = _build_feature_frame(frame=training, cfg=model_cfg)
     x_test = _build_feature_frame(frame=holdout, cfg=model_cfg)
     y_train = _build_target(frame=training, cfg=model_cfg)
+
     if model.type == "embedding_mlp":
         train_num, test_num, train_cat, test_cat, sizes = _encode_embedding_features(
             x_train=x_train, x_validation=x_test, cfg=model_cfg,
@@ -104,23 +102,23 @@ def _load_calibration_fold(
     value-model comparison artifact, retaining the calibration partition.
     """
     
-    settings = cfg.quantity_plausibility
-    model = model_cfg.model
-    target = model.target.column
-    numeric = model.features.numeric
-    year_col = model.validation.year_column
-    columns = list(dict.fromkeys([
-        *KEYS, year_col, target, *numeric, *model.features.categorical,
-    ]))
-    projection = ", ".join(map(sql_identifier, columns))
-    year = sql_identifier(year_col)
-    source = sql_literal(training_sample_path)
+    settings    = cfg.quantity_plausibility
+    model       = model_cfg.model
+    target      = model.target.column
+    numeric     = model.features.numeric
+    year_col    = model.validation.year_column
+    columns     = list(dict.fromkeys([*KEYS, year_col, target, *numeric, *model.features.categorical,]))
+    projection  = ", ".join(map(sql_identifier, columns))
+    year        = sql_identifier(year_col)
+    source      = sql_literal(training_sample_path)
 
     eligible = [
         "training_eligible IS TRUE",
         f"isfinite({sql_identifier(target)})",
         f"{sql_identifier(target)} > 0",
     ]
+
+    ## Ensure that all numeric features are finite and, if log-transformed, positive.
     for name, feature in numeric.items():
         column = sql_identifier(name)
         eligible.append(f"isfinite({column})")
@@ -168,6 +166,7 @@ def _load_calibration_fold(
             raise FileNotFoundError(
                 f"Value-model selection predictions not found: {selection_predictions_path}"
             )
+        
         # The selection output may contain several candidate predictions per
         # record. Distinct keys make the exclusion independent of candidate count.
         # IMPORTANT: this artifact must contain SELECTION rows only.
@@ -209,10 +208,7 @@ def _load_calibration_fold(
 
 
 def _calibration_path(*, output_path: Path, label: str) -> Path:
-    # Retain the quantity calibration name when migrating a pre-existing artifact.
-    if label == "quantity":
-        return output_path.with_stem(f"{output_path.stem}_quantity_bounds")
-    return output_path.with_stem(f"{output_path.stem}_value_bounds")
+    return output_path.with_stem(f"{output_path.stem}_{label}_score_reference")
 
 
 def _build_or_reuse_calibration(
@@ -220,6 +216,11 @@ def _build_or_reuse_calibration(
     selected_model_name, label, force, logger,
     selection_predictions_path: Path | None = None,
 ):
+    """
+    Build or reuse a plausibility calibration artifact for a given target (quantity or value).
+    The function checks if a valid calibration artifact already exists and can be reused.
+    If not, it performs the calibration process using the provided training sample and model configuration.
+    """
     settings = cfg.quantity_plausibility
     model = model_cfg.model.models.enabled()[selected_model_name]
     payload = {
@@ -232,7 +233,9 @@ def _build_or_reuse_calibration(
         "model": asdict(model),
         "random_seed": model_cfg.model.random_seed,
         "training_cutoff": model_cfg.model.training_sample.max_normalized_uv_distance_mad,
+        "implementation": file_stat_fingerprint(Path(__file__)),
     }
+
     if selection_predictions_path is not None:
         payload["selection_predictions"] = file_stat_fingerprint(selection_predictions_path)
         payload["calibration_partition"] = "exclude_selection_keys_v1"
@@ -255,10 +258,20 @@ def _build_or_reuse_calibration(
         label=label,
         selection_predictions_path=selection_predictions_path,
     )
-    logger.info("Calibrating %s bounds on %s (%s)", label, calibration_year, reason)
+    logger.info("Calibrating %s residual distribution on %s (%s)", label, calibration_year, reason)
     logger.info("  %s calibration: %s training rows, %s held-out rows",
                 label.capitalize(), f"{len(training):,}", f"{len(holdout):,}")
 
+    logger.info(
+        "  %s calibration model:\n"
+        "    Name : %s\n"
+        "    Type : %s\n"
+        "    Loss : %s",
+        label.capitalize(),
+        selected_model_name,
+        model.type,
+        model.parameters.get("loss", "not specified"),
+    )
     prediction = _predict_calibration_fold(
         model_cfg=model_cfg,
         training=training,
@@ -266,88 +279,97 @@ def _build_or_reuse_calibration(
         model=model,
         logger=logger,
     )
+
     if len(prediction) != len(holdout) or not (np.isfinite(prediction) & (prediction > 0)).all():
         raise ValueError(f"Invalid predictions in the {label} calibration fold")
-    ratios = holdout[model_cfg.model.target.column].to_numpy(dtype=float) / prediction
-    if not (np.isfinite(ratios) & (ratios > 0)).all():
-        raise ValueError(f"Invalid observed/predicted ratios in the {label} calibration fold")
 
-    tail = settings.nominal_outside_rate / 2
+    observed = holdout[model_cfg.model.target.column].to_numpy(dtype=float)
+    if not (np.isfinite(observed) & (observed > 0)).all():
+        raise ValueError(f"Invalid observed {label} calibration targets")
+
+    # The value and quantity models use the same scoring convention.
+    residuals = np.log(observed) - np.log(prediction)
+
+    # Existing configuration name is retained for compatibility; it now governs
+    # the minimum reference sample, not the number of observations in a tail.
     edges = _calibration_edges(
-        prediction, tail,
+        prediction,
         max_size_groups=settings.max_size_groups,
-        min_expected_rows_per_tail=settings.min_expected_rows_per_tail,
+        min_calibration_rows=max(1000, settings.min_expected_rows_per_tail),
     )
     size_group = np.searchsorted(edges[1:-1], prediction, side="right")
-    grouped = pd.Series(ratios).groupby(size_group)
-    bounds = grouped.quantile([tail, 1 - tail]).unstack()
-    bounds.columns = ["lower_ratio", "upper_ratio"]
-    bounds["calibration_rows"] = grouped.size()
-    bounds.index.name = "size_group"
-    size_names = (
-        ("lower_size_kg", "upper_size_kg") if label == "quantity"
-        else ("lower_size", "upper_size")
-    )
-    bounds = bounds.reset_index().assign(
-        **{size_names[0]: edges[:-1], size_names[1]: edges[1:]},
-        calibration_year=calibration_year,
-        nominal_outside_rate=settings.nominal_outside_rate,
-        model_name=selected_model_name,
-        training_mad_cutoff=model_cfg.model.training_sample.max_normalized_uv_distance_mad,
-    )
-    if not ((bounds.lower_ratio > 0) & (bounds.upper_ratio >= bounds.lower_ratio)).all():
-        raise ValueError(f"Invalid {label} calibration interval")
+
+    reference_parts = []
+    for group in range(len(edges) - 1):
+        values = np.sort(residuals[size_group == group])
+        if not len(values):
+            raise ValueError(f"Empty {label} calibration size group {group}")
+        unique, counts = np.unique(values, return_counts=True)
+        before = np.cumsum(counts) - counts
+        n = len(values)
+        reference_parts.append(pd.DataFrame({
+            "size_group": group,
+            "lower_size": edges[group],
+            "upper_size": edges[group + 1],
+            "residual": unique,
+            "cdf_before": before / n,
+            "cdf_at": (before + counts) / n,
+            "cdf_mid": (before + 0.5 * counts) / n,
+            "calibration_rows": n,
+            "calibration_year": calibration_year,
+            "model_name": selected_model_name,
+        }))
+    reference = pd.concat(reference_parts, ignore_index=True)
     calibration_path.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=calibration_path.parent) as directory:
         temp = Path(directory) / calibration_path.name
-        bounds.to_parquet(temp, index=False)
+        reference.to_parquet(temp, index=False)
         temp.replace(calibration_path)
+
     write_manifest(
         manifest_path=manifest,
-        artifact_name=f"{label}_plausibility_bounds",
+        artifact_name=f"{label}_anomaly_reference",
         semantic_payload=payload,
         artifact_path=calibration_path,
     )
 
 
-def _target_assessment_sql(*, label: str, model_name: str, inference_source: str, calibration_table: str) -> str:
+def _target_assessment_sql(*, label: str, model_name: str,
+                           inference_source: str, calibration_table: str) -> str:
+    """
+    Score signed log residuals against each predicted-size reference CDF.
+    """
+    
     if label == "quantity":
-        observed = "quantity_reconciled_kg"
-        predicted = "model_prediction_quantity_kg"
-        input_flag = "model_input_valid"
-        available = "model_prediction_available"
-        valid_log = "observed_quantity_valid_for_log"
-        name_field = "validation_model_name"
-        lower_field, upper_field = "quantity_lower_kg", "quantity_upper_kg"
-        size_field = "size_group"  # Existing quantity output contract.
-        calibration_min, calibration_max = "lower_size_kg", "upper_size_kg"
+        observed, predicted = "quantity_reconciled_kg", "model_prediction_quantity_kg"
+        input_flag, available = "model_input_valid", "model_prediction_available"
+        valid_log, name_field = "observed_quantity_valid_for_log", "validation_model_name"
+        size_field = "size_group"
         legacy_columns = "i.validation_model_name, i.quantity_reconciled_kg, i.model_prediction_quantity_kg,"
     elif label == "value":
-        observed = "trade_value_reconciled_constant_usd"
-        predicted = "model_prediction_value"
-        input_flag = "value_model_input_valid"
-        available = "value_model_prediction_available"
-        valid_log = "observed_value_valid_for_log"
-        name_field = "value_validation_model_name"
-        lower_field, upper_field = "value_lower_constant_usd", "value_upper_constant_usd"
+        observed, predicted = "trade_value_reconciled_constant_usd", "model_prediction_value"
+        input_flag, available = "value_model_input_valid", "value_model_prediction_available"
+        valid_log, name_field = "observed_value_valid_for_log", "value_validation_model_name"
         size_field = "value_size_group"
-        calibration_min, calibration_max = "lower_size", "upper_size"
         legacy_columns = "i.value_validation_model_name, i.model_prediction_value,"
     else:
         raise ValueError(f"Unexpected target {label!r}")
 
     key_projection = ", ".join(f"i.{sql_identifier(key)}" for key in KEYS)
-    # There may be a very small number of non-assessable observations; do not
-    # assign bounds to a different or fallback model.
+    output_projection = ", ".join(map(sql_identifier, KEYS))
+    inherited_columns = ", ".join(
+        c.removeprefix("i.") for c in legacy_columns.strip(",").split(", ")
+    )
+
+    # ASOF lookup finds the nearest reference residual <= the observed residual.
+    # For exact ties use the midpoint CDF (Cumulative Distribution Function); otherwise
+    # use the CDF after the previous knot. Below minimum, F=0.
     return f"""
         WITH eligible AS (
             SELECT {key_projection},
                    {legacy_columns}
-                   i.{sql_identifier(observed)} AS observed,
-                   i.{sql_identifier(predicted)} AS prediction,
-                   c.size_group,
-                   c.lower_ratio, c.upper_ratio,
-                   (
+                   g.size_group AS {size_field},
+                   CASE WHEN
                        i.{sql_identifier(name_field)} = {sql_literal(model_name)}
                        AND i.{sql_identifier(input_flag)} IS TRUE
                        AND i.{sql_identifier(available)} IS TRUE
@@ -356,33 +378,39 @@ def _target_assessment_sql(*, label: str, model_name: str, inference_source: str
                        AND i.{sql_identifier(observed)} > 0
                        AND isfinite(i.{sql_identifier(predicted)})
                        AND i.{sql_identifier(predicted)} > 0
-                       AND c.size_group IS NOT NULL
-                   ) AS can_assess
-            FROM read_parquet({inference_source}) AS i
-            LEFT JOIN {calibration_table} AS c
-              ON i.{sql_identifier(predicted)} >= c.{calibration_min}
-             AND i.{sql_identifier(predicted)} < c.{calibration_max}
-        ), bounds AS (
-            SELECT {', '.join(map(sql_identifier, KEYS))},
-                   {', '.join(c.removeprefix('i.') for c in legacy_columns.strip(',').split(', '))},
-                   size_group AS {size_field},
-                   CASE WHEN can_assess THEN prediction * lower_ratio END AS {lower_field},
-                   CASE WHEN can_assess THEN prediction * upper_ratio END AS {upper_field},
-                   observed
-            FROM eligible
+                       AND g.size_group IS NOT NULL
+                   THEN LN(i.{sql_identifier(observed)}) - LN(i.{sql_identifier(predicted)})
+                   END AS score_residual
+            FROM read_parquet({inference_source}) i
+            LEFT JOIN (
+                SELECT DISTINCT size_group, lower_size, upper_size
+                FROM {calibration_table}
+            ) g
+              ON i.{sql_identifier(predicted)} >= g.lower_size
+             AND i.{sql_identifier(predicted)} < g.upper_size
+        ), ranked AS (
+            SELECT e.*, c.residual AS matched_residual,
+                   c.cdf_at, c.cdf_mid
+            FROM eligible e
+            ASOF LEFT JOIN {calibration_table} c
+              ON e.{size_field} = c.size_group
+             AND e.score_residual >= c.residual
+        ), percentiles AS (
+            SELECT *,
+                CASE
+                    WHEN score_residual IS NULL THEN NULL
+                    WHEN matched_residual IS NULL THEN 0.0
+                    WHEN score_residual = matched_residual THEN cdf_mid
+                    ELSE cdf_at
+                END AS percentile
+            FROM ranked
         )
-        SELECT {', '.join(map(sql_identifier, KEYS))},
-               {', '.join(c.removeprefix('i.') for c in legacy_columns.strip(',').split(', '))},
-               {size_field}, {lower_field}, {upper_field},
-               CASE
-                   WHEN {lower_field} IS NULL OR NOT isfinite({lower_field})
-                     OR {upper_field} IS NULL OR NOT isfinite({upper_field})
-                     THEN 'not_assessed'
-                   WHEN observed < {lower_field} THEN 'below_bounds'
-                   WHEN observed > {upper_field} THEN 'above_bounds'
-                   ELSE 'within_bounds'
-               END AS {label}_plausibility_status
-        FROM bounds
+        SELECT {output_projection}, {inherited_columns}, {size_field},
+               CASE WHEN percentile IS NULL THEN NULL
+                    ELSE GREATEST(0.0, LEAST(1.0,
+                         1.0 - 2.0 * LEAST(percentile, 1.0 - percentile)))
+               END AS {label}_anomaly_score
+        FROM percentiles
     """
 
 
@@ -397,9 +425,10 @@ def build_plausibility(
     force: bool = False,
     logger,
 ) -> dict[str, Any] | None:
-    """Run one step that independently calibrates and assesses both targets.
+    """
+    Build independent quantity/value anomaly scores; no flags or bounds.
 
-    ``value_selection_predictions_path`` MUST be the value-model selection-only
+    `value_selection_predictions_path` must be the value-model selection-only
     prediction artifact (all candidate models on the selection partition).
     It is used to reserve the remaining year-matched rows for calibration.
     """
@@ -416,8 +445,8 @@ def build_plausibility(
     output_path = (
         base_output.parent / training_definition_name(cfg=cfg) / base_output.name
     )
-    # Keep existing quantity bounds filename for checkpoint reuse.
-    quantity_calibration_path = output_path.with_stem(f"{output_path.stem}_bounds")
+
+    quantity_calibration_path = _calibration_path(output_path=output_path, label="quantity")
     value_calibration_path = _calibration_path(output_path=output_path, label="value")
     paths = [training_sample_path, inference_path, value_selection_predictions_path,
              quantity_calibration_path, value_calibration_path, output_path]
@@ -426,6 +455,8 @@ def build_plausibility(
 
     value_cfg = replace(cfg, model=cfg.value_model)
     with duckdb.connect(config={"threads": cfg.engine.threads}) as con:
+
+        ## Build or reuse the quantity and value plausibility calibration artifacts.
         _build_or_reuse_calibration(
             cfg=cfg, model_cfg=cfg, con=con,
             training_sample_path=training_sample_path,
@@ -446,10 +477,9 @@ def build_plausibility(
         con.execute("CREATE TEMP TABLE value_calibration AS SELECT * FROM read_parquet(?)",
                     [str(value_calibration_path)])
 
-        # Skip the expensive full-population join when both calibrations and
-        # inference match the previously written combined output.
+        # Rebuild automatically when any calibration, input, or this code changes.
         semantic_payload = {
-            "artifact": "validation_dual_plausibility_v1",
+            "implementation": file_stat_fingerprint(Path(__file__)),
             "inference": file_stat_fingerprint(inference_path),
             "quantity_calibration": file_stat_fingerprint(quantity_calibration_path),
             "value_calibration": file_stat_fingerprint(value_calibration_path),
@@ -482,9 +512,7 @@ def build_plausibility(
             con.execute(f"""
                 CREATE TEMP VIEW scored_plausibility AS
                 SELECT q.*, v.value_validation_model_name, v.model_prediction_value,
-                       v.value_size_group,
-                       v.value_lower_constant_usd, v.value_upper_constant_usd,
-                       v.value_plausibility_status
+                       v.value_size_group, v.value_anomaly_score
                 FROM quantity_assessment AS q
                 INNER JOIN value_assessment AS v ON {key_join}
             """)
@@ -508,10 +536,9 @@ def build_plausibility(
                 for label in ("quantity", "value"):
                     summaries[label] = con.execute(f"""
                         SELECT year,
-                               COUNT(*) FILTER (WHERE {label}_plausibility_status = 'within_bounds') AS within_bounds,
-                               COUNT(*) FILTER (WHERE {label}_plausibility_status = 'below_bounds') AS below_bounds,
-                               COUNT(*) FILTER (WHERE {label}_plausibility_status = 'above_bounds') AS above_bounds,
-                               COUNT(*) FILTER (WHERE {label}_plausibility_status = 'not_assessed') AS not_assessed
+                               COUNT(*) FILTER (WHERE {label}_anomaly_score IS NOT NULL) AS scored,
+                               COUNT(*) FILTER (WHERE {label}_anomaly_score IS NULL) AS unscored,
+                               AVG({label}_anomaly_score) AS mean_score
                         FROM read_parquet(?) GROUP BY year ORDER BY year
                     """, [str(temp)]).df()
                 temp.replace(output_path)
@@ -521,10 +548,9 @@ def build_plausibility(
             for label in ("quantity", "value"):
                 summaries[label] = con.execute(f"""
                     SELECT year,
-                           COUNT(*) FILTER (WHERE {label}_plausibility_status = 'within_bounds') AS within_bounds,
-                           COUNT(*) FILTER (WHERE {label}_plausibility_status = 'below_bounds') AS below_bounds,
-                           COUNT(*) FILTER (WHERE {label}_plausibility_status = 'above_bounds') AS above_bounds,
-                           COUNT(*) FILTER (WHERE {label}_plausibility_status = 'not_assessed') AS not_assessed
+                           COUNT(*) FILTER (WHERE {label}_anomaly_score IS NOT NULL) AS scored,
+                           COUNT(*) FILTER (WHERE {label}_anomaly_score IS NULL) AS unscored,
+                           AVG({label}_anomaly_score) AS mean_score
                     FROM read_parquet(?) GROUP BY year ORDER BY year
                 """, [str(output_path)]).df()
 
@@ -543,18 +569,19 @@ def build_plausibility(
             artifact_path=output_path,
         )
     logger.info("Build Plausibility output: %s", output_path)
+
+
     return {
         "plausibility_path": output_path,
-        "quantity_plausibility_path": output_path,  # Backward-compatible workflow result.
+        "quantity_plausibility_path": output_path,  
         "quantity_calibration_path": quantity_calibration_path,
         "value_calibration_path": value_calibration_path,
-        "calibration_path": quantity_calibration_path,  # Backward-compatible.
+        "calibration_path": quantity_calibration_path,  
         "quantity_summary": summaries["quantity"],
         "value_summary": summaries["value"],
-        "summary": summaries["quantity"],  # Backward-compatible.
+        "summary": summaries["quantity"],  
         "quantity_calibration_year": quantity_year,
         "value_calibration_year": value_year,
         "calibration_year": quantity_year,
-        "nominal_outside_rate": cfg.quantity_plausibility.nominal_outside_rate,
         "reused": reusable,
     }

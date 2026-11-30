@@ -23,7 +23,6 @@ from vacoda.steps.validation.plausibility import (
     _load_calibration_fold,
     _predict_calibration_fold,
 )
-from vacoda.steps.validation.training_sample import training_definition_name
 
 KEYS = ["year", "exporter_iso", "importer_iso", "target_cmd"]
 PAIR_KEYS = ["exporter_iso", "importer_iso"]
@@ -59,6 +58,9 @@ def compare_and_select_value_model(
     force=False, 
     logger,
 ):
+    """
+    Compare models on held-out trade flows and select the best model for value fitting.
+    """
     if cfg.value_model is None:
         raise ValueError("Value model comparison requires validation.value_model.")
 
@@ -77,6 +79,8 @@ def compare_and_select_value_model(
     predictions_path = paths["value_model_predictions_path"]
     selected_path = paths["value_selected_model_path"]
     candidates = model_cfg.models.enabled()
+
+    ## Payload for checkpointing and reusability of predictions and selection results
     common_payload = {
         "training_sample": file_stat_fingerprint(training_sample_path),
         "target": asdict(model_cfg.target),
@@ -122,6 +126,7 @@ def compare_and_select_value_model(
     frames = []
     scores = []
 
+    ## Compare candidates on held-out trade flows and select the best model
     for name, model in candidates.items():
         payload = {**common_payload, "model_name": name, "model": asdict(model)}
         token = semantic_fingerprint({"model_name": name})[:16]
@@ -159,6 +164,7 @@ def compare_and_select_value_model(
         logger.info("Value candidate %s: log MAE %.6f, signed log bias %.6f.",
                     name, mae, residual.mean())
 
+    ## Select the best model based on log MAE
     mae, name, model_type = min(scores)
     selected = pd.DataFrame([{
         "model_name": name,
@@ -170,8 +176,24 @@ def compare_and_select_value_model(
         "selection_rows": int(selection_rows.sum()),
     }])
 
-    _save(pd.concat(frames, ignore_index=True), predictions_path,
-          selection_payload, "value_model_predictions")
-    _save(selected, selected_path, selection_payload, "value_selected_model")
+    _save(pd.concat(frames, ignore_index=True), 
+            predictions_path,
+            selection_payload, 
+            "value_model_predictions")
+    
+    _save(selected, 
+          selected_path, 
+          selection_payload, 
+          "value_selected_model")
+    
     logger.info("Selected value model: %s (held-out log MAE %.6f).", name, mae)
-    return paths
+
+    return {
+        "predictions_path": predictions_path,
+        "model_path": selected_path,
+        "model_name": name,
+        "model_type": model_type,
+        "selection_metric": "mae_log",
+        "selection_value": mae,
+        "held_out_year": year,
+    }
