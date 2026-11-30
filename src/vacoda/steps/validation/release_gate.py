@@ -1,10 +1,7 @@
 """
 vacoda.steps.validation.release_gate
 
-Publication-readiness gate for the current VACODA Validation inference product.
-
-This gate does not create corrected quantities or certify future Release outputs.
-A failed readiness check is recorded and logged, not raised as an exception.
+Publication-readiness gate for the current VACODA Validation inference product. 
 """
 
 from __future__ import annotations
@@ -118,25 +115,23 @@ def evaluate_release_readiness(
         "value_calibration_year": None,
         "value_calibration_rows": None,
         "value_calibration_size_groups": None,
-        "value_calibration_nominal_outside_rate": None,
         "value_residual_invalid_rows": None,
-        "value_plausibility_classification_mismatches": None,
         "n_value_model_input_valid_rows": None,
         "n_value_prediction_rows": None,
         "value_eligible_prediction_coverage": None,
         "value_population_prediction_coverage": None,
-        "n_plausibility_rows": None,
-        "n_plausibility_missing_keys": None,
-        "n_plausibility_unexpected_keys": None,
-        "n_plausibility_duplicate_keys": None,
-        "quantity_within_bounds": None,
-        "quantity_below_bounds": None,
-        "quantity_above_bounds": None,
-        "quantity_not_assessed": None,
-        "value_within_bounds": None,
-        "value_below_bounds": None,
-        "value_above_bounds": None,
-        "value_not_assessed": None,
+        "n_deviation_score_rows": None,
+        "n_deviation_score_missing_keys": None,
+        "n_deviation_score_unexpected_keys": None,
+        "n_deviation_score_duplicate_keys": None,
+        "quantity_scored_rows": None,
+        "quantity_unscored_rows": None,
+        "quantity_invalid_scores": None,
+        "quantity_score_availability_mismatches": None,
+        "value_scored_rows": None,
+        "value_unscored_rows": None,
+        "value_invalid_scores": None,
+        "value_score_availability_mismatches": None,
     }
 
     def record(name: str, passed: bool, reason: str) -> None:
@@ -444,71 +439,121 @@ def evaluate_release_readiness(
             record("value_production_bundle_available", False,
                    "Value fitted or selected model is missing")
 
-        # ---------------------------------------------------------------
-        # Value calibration: genuine held-out evidence, positive ratio
-        # intervals, coherent predicted-value groups, and model identity.
-        # A 95% observed within-bounds rate is not a pass/fail criterion.
-        # ---------------------------------------------------------------
+
+        # Value calibration: validate the empirical CDF reference,
+        # predicted-size groups, and selected-model identity.
         if checks["value_calibration_exists"] and checks["value_selected_model_exists"]:
             try:
-                expected = {
-                    "size_group", "lower_size", "upper_size", "lower_ratio",
-                    "upper_ratio", "calibration_rows", "calibration_year",
-                    "nominal_outside_rate", "model_name",
+                required = {
+                    "size_group", "lower_size", "upper_size",
+                    "residual", "cdf_before", "cdf_at", "cdf_mid",
+                    "calibration_rows", "calibration_year", "model_name",
                 }
-                absent = sorted(expected - _columns(con, paths["value_calibration"]))
-                if absent:
-                    raise ValueError(f"Missing value calibration fields: {absent}")
-                calibration = con.execute(f"""
-                    SELECT size_group, lower_size, upper_size, lower_ratio,
-                           upper_ratio, calibration_rows, calibration_year,
-                           nominal_outside_rate, model_name
-                    FROM read_parquet({sql_literal(paths['value_calibration'])})
-                    ORDER BY lower_size, upper_size
+
+                missing = sorted(required - _columns(con, paths["value_calibration"]))
+                if missing:
+                    raise ValueError(f"Missing value calibration fields: {missing}")
+
+                reference = sql_literal(paths["value_calibration"])
+
+                groups = con.execute(f"""
+                    SELECT size_group, MIN(lower_size), MAX(upper_size),
+                        MIN(calibration_rows), MAX(calibration_rows),
+                        COUNT(*), MIN(calibration_year),
+                        MAX(calibration_year),
+                        MIN(model_name), MAX(model_name)
+                    FROM read_parquet({reference})
+                    GROUP BY size_group
+                    ORDER BY size_group
                 """).fetchall()
-                if not calibration:
-                    raise ValueError("Empty value calibration")
-                bad = False
+
+                bad = not bool(groups)
                 total_rows = 0
-                common_year = set()
-                common_rate = set()
-                for index, (group, lo, hi, ratio_lo, ratio_hi, n, yr, rate, name) in enumerate(calibration):
-                    total_rows += int(n)
-                    common_year.add(int(yr))
-                    common_rate.add(float(rate))
+
+                for index, row in enumerate(groups):
+                    group, lo, hi, n_min, n_max, knots, y_min, y_max, m_min, m_max = row
+
+                    total_rows += int(n_min)
+
                     bad |= (
-                        int(group) != index or int(n) <= 0
-                        or lo is None or hi is None or ratio_lo is None or ratio_hi is None
-                        or float(lo) < 0 or not math.isfinite(float(lo))
+                        group != index
+                        or lo is None or hi is None
+                        or not math.isfinite(float(lo))
+                        or float(lo) < 0
                         or float(hi) <= float(lo)
-                        or not math.isfinite(float(ratio_lo))
-                        or not math.isfinite(float(ratio_hi))
-                        or float(ratio_lo) <= 0 or float(ratio_hi) < float(ratio_lo)
-                        or name != metrics["value_model_name"]
+                        or n_min <= 0
+                        or n_min != n_max
+                        or knots > n_min
+                        or y_min != y_max
+                        or m_min != m_max
+                        or m_min != metrics["value_model_name"]
                     )
+
                     if index == 0:
                         bad |= float(lo) != 0.0
                     else:
-                        bad |= float(lo) != float(calibration[index - 1][2])
-                bad |= (not math.isinf(float(calibration[-1][2]))
-                        or len(common_year) != 1 or len(common_rate) != 1
-                        or not all(0 < rate < 1 for rate in common_rate))
-                metrics.update({
-                    "value_calibration_year": next(iter(common_year)) if len(common_year) == 1 else None,
-                    "value_calibration_rows": total_rows,
-                    "value_calibration_size_groups": len(calibration),
-                    "value_calibration_nominal_outside_rate": (
-                        next(iter(common_rate)) if len(common_rate) == 1 else None
-                    ),
-                })
-                record("value_calibration_evidence_valid", not bad and total_rows > 0,
-                       "Value calibration groups, ratio bounds, or held-out evidence are invalid")
+                        bad |= float(lo) != float(groups[index - 1][2])
+
+                if groups:
+                    bad |= not math.isinf(float(groups[-1][2]))
+
+                cdf_invalid = con.execute(f"""
+                    WITH ordered AS (
+                        SELECT *,
+                            LAG(residual) OVER (
+                                PARTITION BY size_group ORDER BY residual
+                            ) AS previous_residual,
+                            LAG(cdf_at) OVER (
+                                PARTITION BY size_group ORDER BY residual
+                            ) AS previous_cdf
+                        FROM read_parquet({reference})
+                    )
+                    SELECT COUNT(*)
+                    FROM ordered
+                    WHERE residual IS NULL OR NOT isfinite(residual)
+                    OR cdf_before IS NULL OR cdf_at IS NULL
+                    OR cdf_mid IS NULL
+                    OR NOT isfinite(cdf_before)
+                    OR NOT isfinite(cdf_at)
+                    OR NOT isfinite(cdf_mid)
+                    OR cdf_before < 0
+                    OR cdf_at > 1
+                    OR cdf_before >= cdf_at
+                    OR cdf_mid < cdf_before
+                    OR cdf_mid > cdf_at
+                    OR previous_residual >= residual
+                    OR previous_cdf > cdf_before
+                    OR cdf_before > 1
+                    OR cdf_at < 0
+                    OR ABS(cdf_mid - (cdf_before + cdf_at) / 2) > 1e-10
+                """).fetchone()[0]
+
+                bad |= cdf_invalid > 0
+
+                metrics["value_calibration_year"] = (
+                    int(groups[0][6]) if groups else None
+                )
+                metrics["value_calibration_rows"] = total_rows
+                metrics["value_calibration_size_groups"] = len(groups)
+
+                record(
+                    "value_calibration_evidence_valid",
+                    not bad and total_rows > 0,
+                    "Value empirical-CDF calibration evidence is invalid",
+                )
+
             except (duckdb.Error, ValueError, TypeError, OverflowError) as exc:
-                record("value_calibration_evidence_valid", False,
-                       f"Cannot verify value calibration: {exc}")
+                record(
+                    "value_calibration_evidence_valid",
+                    False,
+                    f"Cannot verify value calibration: {exc}",
+                )
         else:
-            record("value_calibration_evidence_valid", False,
-                   "Value calibration or value selection is missing")
+            record(
+                "value_calibration_evidence_valid",
+                False,
+                "Value calibration or selected model unavailable",
+            )
 
         # ---------------------------------------------------------------
         # Value inference: independent eligibility mask and coverage.
@@ -554,6 +599,7 @@ def evaluate_release_readiness(
                        f" (predicted={predicted:,}, null flags={null_flags:,})")
                 record("value_model_identity_valid", identity_mismatches == 0,
                        f"Value model identity differs for {identity_mismatches:,} predictions")
+                
                 # Prediction and residual fields must agree with observed value.
                 # Tolerance concerns only floating-point representation.
                 residual_check = con.execute(f"""
@@ -599,112 +645,148 @@ def evaluate_release_readiness(
             record("value_prediction_residuals_valid", False,
                    "Value inference unavailable")
 
-        # ---------------------------------------------------------------
-        # Joint plausibility artifact: same bilateral population, unique
-        # keys, two complete categorical status columns. Outliers are
-        # descriptive findings, NOT failures of the release gate.
-        # ---------------------------------------------------------------
-        if checks["plausibility_exists"] and checks["inference_exists"]:
+
+        # Joint deviation-score artifact:
+        # Preserve inference population and validate both continuous scores.
+        # No plausibility classifications or fixed thresholds.
+
+        score_checks = (
+            "deviation_score_population_preserved",
+            "quantity_deviation_score_valid",
+            "value_deviation_score_valid",
+        )
+
+        if checks["deviation_score_exists"] and checks["inference_exists"]:
             try:
-                required = set(KEY) | {
-                    "quantity_plausibility_status", "value_plausibility_status",
-                    "quantity_lower_kg", "quantity_upper_kg",
-                    "value_lower_constant_usd", "value_upper_constant_usd",
-                }
-                missing = sorted(required - _columns(con, paths["plausibility"]))
-                if missing:
-                    raise ValueError(f"Missing plausibility fields: {missing}")
                 source = sql_literal(paths["inference"])
                 scored = sql_literal(paths["plausibility"])
-                key_list = ', '.join(f'"{k}"' for k in KEY)
+
+                required = set(KEY) | {
+                    "quantity_deviation_score",
+                    "value_deviation_score",
+                }
+
+                missing = sorted(required - _columns(con, paths["plausibility"]))
+                if missing:
+                    raise ValueError(f"Missing deviation-score fields: {missing}")
+
+                key_list = ", ".join(f'"{k}"' for k in KEY)
+
                 pop = con.execute(f"""
-                    WITH i AS (SELECT {key_list} FROM read_parquet({source})),
-                         p AS (SELECT {key_list} FROM read_parquet({scored}))
+                    WITH i AS (
+                        SELECT {key_list} FROM read_parquet({source})
+                    ), p AS (
+                        SELECT {key_list} FROM read_parquet({scored})
+                    )
                     SELECT
+                        (SELECT COUNT(*) FROM i),
                         (SELECT COUNT(*) FROM p),
                         (SELECT COUNT(*) - COUNT(DISTINCT ({key_list})) FROM p),
-                        (SELECT COUNT(*) FROM (SELECT * FROM i EXCEPT SELECT * FROM p)),
-                        (SELECT COUNT(*) FROM (SELECT * FROM p EXCEPT SELECT * FROM i))
+                        (SELECT COUNT(*) FROM (
+                            SELECT * FROM i EXCEPT SELECT * FROM p
+                        )),
+                        (SELECT COUNT(*) FROM (
+                            SELECT * FROM p EXCEPT SELECT * FROM i
+                        ))
                 """).fetchone()
-                n_rows, duplicate, missing_keys, extra_keys = map(int, pop)
-                metrics.update({
-                    "n_plausibility_rows": n_rows,
-                    "n_plausibility_duplicate_keys": duplicate,
-                    "n_plausibility_missing_keys": missing_keys,
-                    "n_plausibility_unexpected_keys": extra_keys,
-                })
-                record("plausibility_population_preserved",
-                       n_rows > 0 and duplicate == 0 and missing_keys == 0
-                       and extra_keys == 0,
-                       f"Plausibility key mismatch: {missing_keys:,} missing, "
-                       f"{extra_keys:,} unexpected, {duplicate:,} duplicates")
 
-                statuses = ("within_bounds", "below_bounds", "above_bounds", "not_assessed")
-                for label, lower, upper in (
-                    ("quantity", "quantity_lower_kg", "quantity_upper_kg"),
-                    ("value", "value_lower_constant_usd", "value_upper_constant_usd"),
-                ):
-                    status_col = f"{label}_plausibility_status"
-                    aggregate = ', '.join(
-                        f"COUNT(*) FILTER (WHERE {status_col} = '{status}')" for status in statuses
-                    )
+                n_inference, n_rows, duplicate, missing_keys, extra_keys = map(int, pop)
+
+                metrics.update({
+                    "n_deviation_score_rows": n_rows,
+                    "n_deviation_score_duplicate_keys": duplicate,
+                    "n_deviation_score_missing_keys": missing_keys,
+                    "n_deviation_score_unexpected_keys": extra_keys,
+                })
+
+                record(
+                    "deviation_score_population_preserved",
+                    n_rows == n_inference
+                    and duplicate == 0
+                    and missing_keys == 0
+                    and extra_keys == 0,
+                    "Deviation-score population differs from inference",
+                )
+
+                for label in ("quantity", "value"):
+                    score = f"{label}_deviation_score"
+
+                    if label == "quantity":
+                        input_flag = "model_input_valid"
+                        available = "model_prediction_available"
+                        valid_log = "observed_quantity_valid_for_log"
+                        model_field = "validation_model_name"
+                        selected_name = metrics["model_name"]
+                        observed = "quantity_reconciled_kg"
+                        predicted = "model_prediction_quantity_kg"
+                    else:
+                        input_flag = "value_model_input_valid"
+                        available = "value_model_prediction_available"
+                        valid_log = "observed_value_valid_for_log"
+                        model_field = "value_validation_model_name"
+                        selected_name = metrics["value_model_name"]
+                        observed = "trade_value_reconciled_constant_usd"
+                        predicted = "model_prediction_value"
+
                     row = con.execute(f"""
-                        SELECT {aggregate},
-                               COUNT(*) FILTER (
-                                   WHERE {status_col} IS NULL OR
-                                         {status_col} NOT IN
-                                         ('within_bounds', 'below_bounds', 'above_bounds', 'not_assessed')),
-                               COUNT(*) FILTER (
-                                   WHERE {status_col} <> 'not_assessed'
-                                   AND ({lower} IS NULL OR {upper} IS NULL
-                                     OR NOT isfinite({lower}) OR NOT isfinite({upper})
-                                     OR {lower} <= 0 OR {upper} < {lower}))
-                        FROM read_parquet({scored})
-                    """).fetchone()
-                    counts = list(map(int, row))
-                    for status, count in zip(statuses, counts[:4]):
-                        metrics[f"{label}_{status}"] = count
-                    bad_status, bad_bounds = counts[4:]
-                    record(f"{label}_plausibility_structure_valid",
-                           sum(counts[:4]) == n_rows and bad_status == 0
-                           and bad_bounds == 0,
-                           f"Invalid {label} plausibility: {bad_status:,} statuses, "
-                           f"{bad_bounds:,} assessed bounds")
-                    if label == "value":
-                        mismatch = con.execute(f"""
-                            SELECT COUNT(*)
-                            FROM read_parquet({scored}) AS p
-                            JOIN read_parquet({source}) AS i
-                              USING (year, exporter_iso, importer_iso, target_cmd)
-                            WHERE p.value_plausibility_status IS DISTINCT FROM
-                              CASE
-                                WHEN value_lower_constant_usd IS NULL
-                                  OR value_upper_constant_usd IS NULL
-                                  OR NOT isfinite(value_lower_constant_usd)
-                                  OR NOT isfinite(value_upper_constant_usd)
-                                  THEN 'not_assessed'
-                                WHEN i.trade_value_reconciled_constant_usd < p.value_lower_constant_usd
-                                  THEN 'below_bounds'
-                                WHEN i.trade_value_reconciled_constant_usd > p.value_upper_constant_usd
-                                  THEN 'above_bounds'
-                                ELSE 'within_bounds'
-                              END
-                        """).fetchone()[0]
-                        metrics["value_plausibility_classification_mismatches"] = int(mismatch)
-                        record("value_plausibility_classification_valid", int(mismatch) == 0,
-                               f"Value plausibility classification differs for {int(mismatch):,} rows")
-            except (duckdb.Error, ValueError, TypeError) as exc:
-                for check in ("plausibility_population_preserved",
-                              "quantity_plausibility_structure_valid",
-                              "value_plausibility_structure_valid",
-                               "value_plausibility_classification_valid"):
-                    record(check, False, f"Cannot verify {check}: {exc}")
+                        SELECT
+                            COUNT(p.{score}) AS scored,
+                            COUNT(*) FILTER (
+                                WHERE p.{score} IS NULL
+                            ) AS unscored,
+                            COUNT(*) FILTER (
+                                WHERE p.{score} IS NOT NULL
+                                AND (
+                                    NOT isfinite(p.{score})
+                                    OR p.{score} < 0
+                                    OR p.{score} > 1
+                                )
+                            ) AS invalid,
+                            COUNT(*) FILTER (
+                                WHERE (p.{score} IS NOT NULL)
+                                    IS DISTINCT FROM (
+                                    i.{model_field} = ?
+                                    AND i.{input_flag} IS TRUE
+                                    AND i.{available} IS TRUE
+                                    AND i.{valid_log} IS TRUE
+                                    AND isfinite(i.{observed})
+                                    AND i.{observed} > 0
+                                    AND isfinite(i.{predicted})
+                                    AND i.{predicted} > 0
+                                )
+                            ) AS availability_mismatches
+                        FROM read_parquet({scored}) AS p
+                        JOIN read_parquet({source}) AS i
+                        USING (year, exporter_iso, importer_iso, target_cmd)
+                    """, [selected_name]).fetchone()
+
+                    n_scored, n_unscored, n_invalid, n_mismatch = map(int, row)
+
+                    metrics.update({
+                        f"{label}_scored_rows": n_scored,
+                        f"{label}_unscored_rows": n_unscored,
+                        f"{label}_invalid_scores": n_invalid,
+                        f"{label}_score_availability_mismatches": n_mismatch,
+                    })
+
+                    record(
+                        f"{label}_deviation_score_valid",
+                        n_invalid == 0
+                        and n_mismatch == 0
+                        and n_scored + n_unscored == n_rows,
+                        (
+                            f"Invalid {label} deviation scores: "
+                            f"{n_invalid:,} invalid, "
+                            f"{n_mismatch:,} availability mismatches"
+                        ),
+                    )
+
+            except (duckdb.Error, ValueError, TypeError, OverflowError) as exc:
+                for name in score_checks:
+                    record(name, False, f"Cannot verify {name}: {exc}")
         else:
-            for check in ("plausibility_population_preserved",
-                          "quantity_plausibility_structure_valid",
-                          "value_plausibility_structure_valid",
-                               "value_plausibility_classification_valid"):
-                record(check, False, "Plausibility or inference artifact unavailable")
+            for name in score_checks:
+                record(name, False, "Deviation-score or inference artifact unavailable")
 
     finally:
         con.close()
@@ -716,7 +798,7 @@ def evaluate_release_readiness(
         **checks,
         **metrics,
         "failure_reasons": json.dumps(reasons, ensure_ascii=False),
-        "release_scope": "validation_inference_and_plausibility",
+        "release_scope": "validation_inference_and_deviation_scores",
     }
 
     # Write the decision before returning, including for failed readiness.

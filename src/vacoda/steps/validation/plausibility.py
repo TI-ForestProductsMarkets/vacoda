@@ -1,7 +1,7 @@
 """
 vacoda.steps.validation.plausibility
 
-Independently calibrate quantity and value anomaly scores.
+Independently calibrate quantity and value deviation scores.
 
 Scores are empirical two-sided residual extremeness within predicted-size groups.
 No thresholds, bounds, or plausibility classifications are produced.
@@ -262,16 +262,11 @@ def _build_or_reuse_calibration(
     logger.info("  %s calibration: %s training rows, %s held-out rows",
                 label.capitalize(), f"{len(training):,}", f"{len(holdout):,}")
 
-    logger.info(
-        "  %s calibration model:\n"
-        "    Name : %s\n"
-        "    Type : %s\n"
-        "    Loss : %s",
-        label.capitalize(),
-        selected_model_name,
-        model.type,
-        model.parameters.get("loss", "not specified"),
-    )
+    logger.info("  %s calibration model:", label.capitalize())
+    logger.info("    Name : %s", selected_model_name)
+    logger.info("    Type : %s", model.type)
+    logger.info("    Loss : %s", model.parameters.get("loss", "not specified"))
+
     prediction = _predict_calibration_fold(
         model_cfg=model_cfg,
         training=training,
@@ -328,7 +323,7 @@ def _build_or_reuse_calibration(
 
     write_manifest(
         manifest_path=manifest,
-        artifact_name=f"{label}_anomaly_reference",
+        artifact_name=f"{label}_deviation_reference",
         semantic_payload=payload,
         artifact_path=calibration_path,
     )
@@ -409,7 +404,7 @@ def _target_assessment_sql(*, label: str, model_name: str,
                CASE WHEN percentile IS NULL THEN NULL
                     ELSE GREATEST(0.0, LEAST(1.0,
                          1.0 - 2.0 * LEAST(percentile, 1.0 - percentile)))
-               END AS {label}_anomaly_score
+               END AS {label}_deviation_score
         FROM percentiles
     """
 
@@ -426,7 +421,7 @@ def build_plausibility(
     logger,
 ) -> dict[str, Any] | None:
     """
-    Build independent quantity/value anomaly scores; no flags or bounds.
+    Build independent quantity/value deviation scores; no flags or bounds.
 
     `value_selection_predictions_path` must be the value-model selection-only
     prediction artifact (all candidate models on the selection partition).
@@ -512,7 +507,7 @@ def build_plausibility(
             con.execute(f"""
                 CREATE TEMP VIEW scored_plausibility AS
                 SELECT q.*, v.value_validation_model_name, v.model_prediction_value,
-                       v.value_size_group, v.value_anomaly_score
+                       v.value_size_group, v.value_deviation_score
                 FROM quantity_assessment AS q
                 INNER JOIN value_assessment AS v ON {key_join}
             """)
@@ -536,9 +531,9 @@ def build_plausibility(
                 for label in ("quantity", "value"):
                     summaries[label] = con.execute(f"""
                         SELECT year,
-                               COUNT(*) FILTER (WHERE {label}_anomaly_score IS NOT NULL) AS scored,
-                               COUNT(*) FILTER (WHERE {label}_anomaly_score IS NULL) AS unscored,
-                               AVG({label}_anomaly_score) AS mean_score
+                               COUNT(*) FILTER (WHERE {label}_deviation_score IS NOT NULL) AS scored,
+                               COUNT(*) FILTER (WHERE {label}_deviation_score IS NULL) AS unscored,
+                               AVG({label}_deviation_score) AS mean_score
                         FROM read_parquet(?) GROUP BY year ORDER BY year
                     """, [str(temp)]).df()
                 temp.replace(output_path)
@@ -548,9 +543,9 @@ def build_plausibility(
             for label in ("quantity", "value"):
                 summaries[label] = con.execute(f"""
                     SELECT year,
-                           COUNT(*) FILTER (WHERE {label}_anomaly_score IS NOT NULL) AS scored,
-                           COUNT(*) FILTER (WHERE {label}_anomaly_score IS NULL) AS unscored,
-                           AVG({label}_anomaly_score) AS mean_score
+                           COUNT(*) FILTER (WHERE {label}_deviation_score IS NOT NULL) AS scored,
+                           COUNT(*) FILTER (WHERE {label}_deviation_score IS NULL) AS unscored,
+                           AVG({label}_deviation_score) AS mean_score
                     FROM read_parquet(?) GROUP BY year ORDER BY year
                 """, [str(output_path)]).df()
 
