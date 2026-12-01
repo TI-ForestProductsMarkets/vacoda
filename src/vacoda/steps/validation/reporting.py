@@ -125,34 +125,47 @@ def _release_readiness_summary(decision: pd.Series) -> list[str]:
     owns the decisions; reporting only groups and renders their results.
     """
     groups = (
-        ("Structural integrity", "Input, required artifacts, and structural audit", (
-            "prepared_input_exists", "structural_audit_exists", "structural_audit_passed",
+        ("Structural integrity", "Input and structural audit", (
+            "prepared_input_exists",
+            "structural_audit_exists",
+            "structural_audit_passed",
         )),
-        ("Quantity model", "Selection evidence and eligible prediction coverage", (
-            "selected_model_exists", "inference_exists", "model_evidence_valid",
+        ("Quantity model", "Model evidence and prediction coverage", (
+            "selected_model_exists",
+            "inference_exists",
+            "model_evidence_valid",
             "eligible_prediction_coverage_complete",
         )),
-        ("Value model", "Selection, production fit, model bundle, inference and residuals", (
-            "value_selected_model_exists", "value_fitted_model_exists",
-            "value_model_evidence_valid", "value_production_fit_valid",
+        ("Value model", "Selection, fitting and inference", (
+            "value_selected_model_exists",
+            "value_fitted_model_exists",
+            "value_model_evidence_valid",
+            "value_production_fit_valid",
             "value_production_bundle_available",
-            "value_eligible_prediction_coverage_complete", "value_model_identity_valid",
+            "value_eligible_prediction_coverage_complete",
+            "value_model_identity_valid",
             "value_prediction_residuals_valid",
         )),
-        ("Quantity plausibility", "Population and status/bound integrity", (
-            "plausibility_exists", "quantity_plausibility_structure_valid",
+        ("Plausibility calibration", "Value calibration evidence", (
+            "value_calibration_exists",
+            "value_calibration_evidence_valid",
         )),
-        ("Value plausibility", "2024 calibration evidence, bounds and classification", (
-            "value_calibration_exists", "value_calibration_evidence_valid",
-            "value_plausibility_structure_valid", "value_plausibility_classification_valid",
+        ("Deviation scores", "Population and continuous-score integrity", (
+            "deviation_score_exists",
+            "deviation_score_population_preserved",
+            "quantity_deviation_score_valid",
+            "value_deviation_score_valid",
         )),
-        ("Data preservation", "Bilateral keys, values, quantity and provenance unchanged", (
-            "population_preserved", "monetary_values_preserved",
-            "quantity_candidate_preserved", "imputation_provenance_preserved",
+        ("Data preservation", "Original bilateral data and provenance", (
+            "population_preserved",
+            "monetary_values_preserved",
+            "quantity_candidate_preserved",
+            "imputation_provenance_preserved",
         )),
-        ("Cross-variable consistency", "Inference audits and plausibility population", (
-            "inference_audit_exists", "inference_audit_passed",
-            "value_inference_audit_valid", "plausibility_population_preserved",
+        ("Cross-variable consistency", "Inference audit verification", (
+            "inference_audit_exists",
+            "inference_audit_passed",
+            "value_inference_audit_valid",
         )),
     )
     required = [key for _, _, keys in groups for key in keys]
@@ -1132,6 +1145,50 @@ def _scope_frame(
         diagnostics["scope"].eq(scope)
     ].copy()
 
+def _deviation_score_summary(
+    diagnostics: pd.DataFrame,
+    label: str,
+) -> pd.DataFrame:
+    """Summarize continuous quantity or value deviation scores."""
+
+    frame = _require_diagnostic_scope(
+        diagnostics, f"{label}_deviation_score"
+    )
+
+    population = frame.loc[
+        frame["criterion"].eq("scored_population")
+    ]
+
+    distribution = frame.loc[
+        frame["criterion"].eq("score_distribution")
+    ]
+
+    if population.empty or distribution.empty:
+        raise RuntimeError(
+            f"Incomplete {label} deviation-score diagnostics"
+        )
+
+    values = dict(zip(distribution["variable"], distribution["value"]))
+    row = population.iloc[0]
+
+    return pd.DataFrame({
+        "Metric": [
+            "Scored observations",
+            "Scored share",
+            "Mean score",
+            "Median score",
+            "90th percentile",
+            "95th percentile",
+        ],
+        "Value": [
+            _format_integer(row["n_rows"]),
+            _format_percent(row["share_of_all"]),
+            _format_number(values.get("mean")),
+            _format_number(values.get("median")),
+            _format_number(values.get("p90")),
+            _format_number(values.get("p95")),
+        ],
+    })
 
 def _plot_model_residual_correlation(
     *,
@@ -4793,7 +4850,6 @@ def build_validation_report(
         value_selection = _scope_frame(diagnostics, "value_model_selection")
         value_fit = _scope_frame(diagnostics, "value_model_fit")
         value_coverage = _scope_frame(diagnostics, "value_inference_population")
-        value_plausibility = _scope_frame(diagnostics, "value_plausibility")
         if value_comparison.empty or len(value_selection) != 1 or value_fit.empty or value_coverage.empty:
             raise RuntimeError("Value-model diagnostics are incomplete for reporting")
         selected_value_name = str(value_selection.iloc[0]["model_name"])
@@ -4810,25 +4866,8 @@ def build_validation_report(
         })
         fit_values = dict(zip(value_fit["variable"], value_fit["value"]))
         coverage_values = dict(zip(value_coverage["variable"], value_coverage["n_rows"]))
-        status_values = dict(zip(value_plausibility["criterion"], value_plausibility["n_rows"]))
-        within_value = int(status_values.get("within_bounds", 0))
-        below_value = int(status_values.get("below_bounds", 0))
-        above_value = int(status_values.get("above_bounds", 0))
-        assessed_value = within_value + below_value + above_value
-        unassessed_value = int(status_values.get("not_assessed", 0))
-        value_plausibility_display = pd.DataFrame({
-            "Assessment": ["Within bounds", "Below bounds", "Above bounds", "Not assessed"],
-            "Observations": [
-                _format_integer(within_value), _format_integer(below_value),
-                _format_integer(above_value), _format_integer(unassessed_value),
-            ],
-            "Share of assessed": [
-                _format_percent(within_value / assessed_value if assessed_value else None),
-                _format_percent(below_value / assessed_value if assessed_value else None),
-                _format_percent(above_value / assessed_value if assessed_value else None),
-                "—",
-            ],
-        })
+        value_deviation_display = _deviation_score_summary( diagnostics, "value")
+
         value_report_lines = [
             "## 8. Value-model development, inference and plausibility", "",
             "### 8.1. Methodological approach", "",
@@ -4862,20 +4901,21 @@ def build_validation_report(
             f"**{_format_integer(coverage_values.get('residual_evaluable'))}**. "
             "These are full-production inference coverage counts; residuals "
             "on fitting observations are not independent predictive accuracy evidence.", "",
-            "### 8.5. Value plausibility assessment", "",
-            "The selected value-model architecture was independently refitted "
-            "using training years before 2024, and its predictions on the "
-            "reserved **303,705-observation 2024 calibration partition** "
-            "were used to estimate empirical observed/predicted value ratios. "
-            "This calibration partition was separate from the 2024 "
-            "model-selection observations. Predictions were divided into "
-            "up to five predicted-value size groups. The 2.5th and 97.5th "
-            "percentiles of ratios within each group define the nominal "
-            "95% interval, which is then applied to the production value prediction.", "",
-            _markdown_table(value_plausibility_display), "",
-            "The percentage within bounds is measured among assessed observations. "
-            "The 95% nominal coverage is a statistical screening criterion, "
-            "not evidence that 95% of reported values are correct.", "",
+            "### 8.5. Value plausibility — deviation scores", "",
+            "The selected value model was independently calibrated using "
+            "a reserved held-out population, separate from model selection. "
+            "Logarithmic observed-to-predicted residuals were grouped by "
+            "predicted value and used to construct empirical reference "
+            "distributions.", "",
+            "Each eligible observation receives a continuous deviation "
+            "score between 0 and 1, measuring its two-sided residual "
+            "extremeness relative to the calibration distribution.", "",
+            _markdown_table(value_deviation_display), "",
+            "Scores close to 0 indicate residuals near the centre of their "
+            "reference distribution; scores close to 1 indicate more "
+            "extreme residuals. These are relative statistical measures, "
+            "not probabilities of reporting error or classifications "
+            "of trade values as correct or incorrect.", "",
             "### 8.6. Methodological interpretation", "",
             "The value comparison establishes held-out model-selection performance, "
             "while production inference characterizes coverage and agreement with "
@@ -4884,32 +4924,9 @@ def build_validation_report(
             "or independently establish reporting accuracy.", "",
         ]
 
-        quantity_plausibility_lines = []
-        if quantity_plausibility_result is not None:
-            result = quantity_plausibility_result
-            summary = result["summary"]
-            count_cols = ["within_bounds", "below_bounds", "above_bounds", "not_assessed"]
-            totals = summary[count_cols].sum()
-            counts = pd.concat([
-                summary[["year", *count_cols]],
-                pd.DataFrame([{"year": "All years", **totals.to_dict()}]),
-            ], ignore_index=True)
-
-            outside = counts["below_bounds"] + counts["above_bounds"]
-            assessed = counts["within_bounds"] + outside
-            denominator = assessed.where(assessed.gt(0))
-            tail_percent = 50 * result["nominal_outside_rate"]
-
-            plausibility_display = pd.DataFrame({
-                "Year": counts["year"].astype(str),
-                "Assessed rows": assessed.map(_format_integer),
-                "Within bounds": (counts["within_bounds"] / denominator).map(_format_percent),
-                "Below bounds": (counts["below_bounds"] / denominator).map(_format_percent),
-                "Above bounds": (counts["above_bounds"] / denominator).map(_format_percent),
-                "Outside bounds": (outside / denominator).map(_format_percent),
-                "Not assessed": counts["not_assessed"].map(_format_integer),
-            })
-            overall = plausibility_display.iloc[-1]
+        quantity_deviation_display = _deviation_score_summary(
+            diagnostics, "quantity"
+        )
 
         lines = [
             (
@@ -5448,8 +5465,8 @@ def build_validation_report(
                 "performance. Production predictions include observations "
                 "used to fit the final model, so these results are descriptive "
                 "rather than independent estimates of generalization. "
-                "The thresholds are exploratory and do not change the "
-                "current plausibility classification."
+                "The thresholds are exploratory and do not affect "
+                "the continuous deviation scores."
             ),
             "",
             (
@@ -5531,31 +5548,21 @@ def build_validation_report(
             "observations. The table retains all HS6 products, including "
             "unsupported categories._",
             "",
-            "### 9.8. Quantity plausibility by year",
+            "### 9.8. Quantity plausibility — deviation scores",
             "",
-            f"Across all years, **{overall['Within bounds']}** of assessed quantities "
-            f"({_format_integer(totals['within_bounds'])} of {overall['Assessed rows']}) "
-            "fell within the model-based bounds.",
+            "Quantity plausibility is assessed using an independently "
+            "calibrated residual reference distribution. Observed-to-predicted "
+            "log residuals are evaluated within predicted-quantity size groups.",
             "",
-            "**Method.** VACODA fitted the selected quantity model on years before "
-            f"{result['calibration_year']} and predicted usable flows in that held-out year, "
-            "including flows outside the training MAD cutoff. For each group of predicted "
-            "quantities, it estimated the percentiles at "
-            f"{tail_percent:g}% and {100 - tail_percent:g}% of the observed-to-predicted "
-            "quantity ratio. Multiplying each production prediction by those two ratios "
-            "gives its lower and upper bounds in kg.",
+            "Each eligible observation receives a continuous deviation score "
+            "between 0 and 1. Larger scores indicate increasingly extreme "
+            "deviations relative to the corresponding reference distribution.",
             "",
-            _markdown_table(plausibility_display),
+            _markdown_table(quantity_deviation_display),
             "",
-            "**Reading the table.** Assessed rows have a usable reconciled quantity and "
-            "applicable model-based bounds. Within bounds includes both boundary values. "
-            "Below and above refer to the reconciled quantity, and outside combines those "
-            "two shares. All percentages use assessed rows as the denominator. "
-            "Not assessed counts rows where the check could not be applied, for example "
-            "because the quantity was missing or the prediction came from a fallback model.",
-            "",
-            "_Outside-bound quantities are flagged for review. These rates describe "
-            "agreement with the production model reference._",
+            "These scores provide a relative measure of statistical deviation. "
+            "They do not establish whether an observed quantity is incorrect, "
+            "and no automatic classification or correction is applied.",
             "",
             "### 9.9. Training selection and UV coherence", 
             "",

@@ -28,7 +28,6 @@ import duckdb
 import pandas as pd
 
 from vacoda.config.steps.validation import ValidationConfig
-from vacoda.steps.validation.training_sample import training_definition_name
 from vacoda.utils.display import get_symbols
 from vacoda.utils.sql import sql_literal
 from vacoda.pipeline.checkpoint import (
@@ -1620,7 +1619,7 @@ def build_diagnostics(
         _append_metric(
             diagnostics_rows,
             scope="training_definition",
-            criterion=training_definition,
+            criterion=input_path.parent.name,
             variable="training_selected",
             n_rows=n_training_selected,
             total_rows=n_training_all,
@@ -2982,16 +2981,43 @@ def build_diagnostics(
                            variable=variable, n_rows=int(count), total_rows=int(n_total),
                            share_of_all=_share(int(count), int(n_total)))
 
-        statuses = con.execute("""
-            SELECT value_plausibility_status, COUNT(*)
-            FROM read_parquet(?)
-            GROUP BY 1
-        """, [str(plausibility_path)]).fetchall()
-        for status, count in statuses:
-            _append_metric(diagnostics_rows, scope="value_plausibility",
-                           criterion=str(status), model_name=str(value_name),
-                           n_rows=int(count), total_rows=int(n_total),
-                           share_of_all=_share(int(count), int(n_total)))
+        # Continuous deviation-score diagnostics, without classifications.
+        for label in ("quantity", "value"):
+            score = f"{label}_deviation_score"
+
+            scored, mean, median, p90, p95 = con.execute(f"""
+                SELECT
+                    COUNT({score}),
+                    AVG({score}),
+                    MEDIAN({score}),
+                    QUANTILE_CONT({score}, 0.90),
+                    QUANTILE_CONT({score}, 0.95)
+                FROM read_parquet(?)
+            """, [str(plausibility_path)]).fetchone()
+
+            _append_metric(
+                diagnostics_rows,
+                scope=f"{label}_deviation_score",
+                criterion="scored_population",
+                n_rows=int(scored),
+                total_rows=int(n_total),
+                share_of_all=_share(int(scored), int(n_total)),
+            )
+
+            for variable, value in (
+                ("mean", mean),
+                ("median", median),
+                ("p90", p90),
+                ("p95", p95),
+            ):
+                _append_metric(
+                    diagnostics_rows,
+                    scope=f"{label}_deviation_score",
+                    criterion="score_distribution",
+                    variable=variable,
+                    value=float(value) if value is not None else None,
+                    n_rows=int(scored),
+                )
 
         # ==================================================================
         # Diagnostics artifact
