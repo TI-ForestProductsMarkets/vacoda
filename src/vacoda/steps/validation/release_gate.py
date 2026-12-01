@@ -57,7 +57,8 @@ def evaluate_release_readiness(
     selected_model_path: Path,
     value_selected_model_path: Path,
     value_fitted_model_path: Path,
-    plausibility_path: Path,
+    value_calibration_path: Path,
+    deviation_score_path: Path,
     run_id: str,
     logger,
     force: bool = False,
@@ -79,10 +80,8 @@ def evaluate_release_readiness(
         "selected_model": Path(selected_model_path),
         "value_selected_model": Path(value_selected_model_path),
         "value_fitted_model": Path(value_fitted_model_path),
-        "plausibility": Path(plausibility_path),
-        "value_calibration": Path(plausibility_path).with_stem(
-            f"{Path(plausibility_path).stem}_value_bounds"
-        ),
+        "deviation_score": Path(deviation_score_path),
+        "value_calibration": Path(value_calibration_path),
     }
 
     checks: dict[str, bool] = {}
@@ -648,7 +647,7 @@ def evaluate_release_readiness(
 
         # Joint deviation-score artifact:
         # Preserve inference population and validate both continuous scores.
-        # No plausibility classifications or fixed thresholds.
+        # No deviation_score classifications or fixed thresholds.
 
         score_checks = (
             "deviation_score_population_preserved",
@@ -659,14 +658,14 @@ def evaluate_release_readiness(
         if checks["deviation_score_exists"] and checks["inference_exists"]:
             try:
                 source = sql_literal(paths["inference"])
-                scored = sql_literal(paths["plausibility"])
+                scored = sql_literal(paths["deviation_score"])
 
                 required = set(KEY) | {
                     "quantity_deviation_score",
                     "value_deviation_score",
                 }
 
-                missing = sorted(required - _columns(con, paths["plausibility"]))
+                missing = sorted(required - _columns(con, paths["deviation_score"]))
                 if missing:
                     raise ValueError(f"Missing deviation-score fields: {missing}")
 
@@ -801,7 +800,7 @@ def evaluate_release_readiness(
         "release_scope": "validation_inference_and_deviation_scores",
     }
 
-    # Write the decision before returning, including for failed readiness.
+    # Write the decision before returning, including for failed readiness
     temporary_path = output_path.with_suffix(output_path.suffix + ".tmp")
     writer = duckdb.connect()
     try:

@@ -207,8 +207,8 @@ def _load_calibration_fold(
     return calibration_year, training, holdout
 
 
-def _calibration_path(*, output_path: Path, label: str) -> Path:
-    return output_path.with_stem(f"{output_path.stem}_{label}_score_reference")
+def _calibration_path(directory: Path, label: str) -> Path:
+    return directory / f"target_h5_{label}_plausibility.parquet"
 
 
 def _build_or_reuse_calibration(
@@ -233,7 +233,6 @@ def _build_or_reuse_calibration(
         "model": asdict(model),
         "random_seed": model_cfg.model.random_seed,
         "training_cutoff": model_cfg.model.training_sample.max_normalized_uv_distance_mad,
-        "implementation": file_stat_fingerprint(Path(__file__)),
     }
 
     if selection_predictions_path is not None:
@@ -265,7 +264,7 @@ def _build_or_reuse_calibration(
     logger.info("  %s calibration model:", label.capitalize())
     logger.info("    Name : %s", selected_model_name)
     logger.info("    Type : %s", model.type)
-    logger.info("    Loss : %s", model.parameters.get("loss", "not specified"))
+    logger.info("    Loss : %s", model.parameters.get("loss", "not specified").capitalize())
 
     prediction = _predict_calibration_fold(
         model_cfg=model_cfg,
@@ -429,22 +428,36 @@ def build_plausibility(
     """
     if not cfg.products.quantity_plausibility.enable:
         return None
+
+    ## Validate input paths and ensure they are distinct.
     training_sample_path = Path(training_sample_path)
     inference_path = Path(inference_path)
     value_selection_predictions_path = Path(value_selection_predictions_path)
+
     for path in (training_sample_path, inference_path, value_selection_predictions_path):
         if not path.is_file():
             raise FileNotFoundError(f"Build Plausibility missing input: {path}")
-
+        
+    ## Build or reuse the plausibility calibration artifacts for quantity and value.
     base_output = cfg.product_path("quantity_plausibility")
-    output_path = (
-        base_output.parent / training_definition_name(cfg=cfg) / base_output.name
+    definition = training_definition_name(cfg=cfg)
+
+    loss = cfg.model.models.enabled()[primary_model_name].parameters["loss"].lower()
+
+    output_path = base_output.parent / definition / base_output.name
+
+    plausibility_dir = (
+        base_output.parent.parent
+        / "plausibility"
+        / f"{definition}__loss_{loss}"
     )
 
-    quantity_calibration_path = _calibration_path(output_path=output_path, label="quantity")
-    value_calibration_path = _calibration_path(output_path=output_path, label="value")
+    quantity_calibration_path = _calibration_path(plausibility_dir, "quantity")
+    value_calibration_path = _calibration_path(plausibility_dir, "value")
+
     paths = [training_sample_path, inference_path, value_selection_predictions_path,
              quantity_calibration_path, value_calibration_path, output_path]
+    
     if len({path.resolve() for path in paths}) != len(paths):
         raise ValueError("Build Plausibility artifact paths must be distinct")
 
@@ -493,14 +506,16 @@ def build_plausibility(
         else:
             logger.info("REBUILD — Combined plausibility (%s)", reuse_reason)
         if not reusable:
-            qty_sql = _target_assessment_sql(
-                label="quantity", model_name=primary_model_name,
-                inference_source=source, calibration_table="quantity_calibration",
-            )
-            val_sql = _target_assessment_sql(
-                label="value", model_name=value_model_name,
-                inference_source=source, calibration_table="value_calibration",
-            )
+            qty_sql = _target_assessment_sql(label="quantity", 
+                                             model_name=primary_model_name,
+                                            inference_source=source, 
+                                            calibration_table="quantity_calibration",
+                                            )
+            val_sql = _target_assessment_sql(label="value", 
+                                             model_name=value_model_name,
+                                            inference_source=source, 
+                                            calibration_table="value_calibration",
+                                            )
             con.execute(f"CREATE TEMP VIEW quantity_assessment AS {qty_sql}")
             con.execute(f"CREATE TEMP VIEW value_assessment AS {val_sql}")
             key_join = " AND ".join(f"q.{sql_identifier(k)} = v.{sql_identifier(k)}" for k in KEYS)
