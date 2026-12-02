@@ -23,6 +23,7 @@ from __future__ import annotations
 from pathlib import Path
 from time import perf_counter
 from typing import Any
+import math
 
 import duckdb
 import pandas as pd
@@ -84,10 +85,18 @@ def _share(
 ) -> float | None:
     """Return numerator / denominator, or NULL for an empty denominator."""
 
-    if denominator <= 0:
+    if denominator is None:
         return None
 
-    return float(numerator) / float(denominator)
+    try:
+        denominator_float = float(denominator)
+    except (TypeError, ValueError):
+        return None
+
+    if not math.isfinite(denominator_float) or denominator_float <= 0:
+        return None
+
+    return float(numerator) / denominator_float
 
 
 
@@ -2125,7 +2134,7 @@ def build_diagnostics(
             )
 
         # ==================================================================
-        # 8. Model evaluation
+        # Model evaluation
         # ==================================================================
         overall_models = con.execute(
             """
@@ -2823,6 +2832,7 @@ def build_diagnostics(
                     AS model_b_mae_log,
 
                 LEAST(
+                   
                     quality_a.mae_log,
                     quality_b.mae_log
                 ) AS better_single_mae_log,
@@ -2861,52 +2871,18 @@ def build_diagnostics(
         for row in weighted_ensemble_best.itertuples(
             index=False
         ):
-            for variable, value in (
-                (
-                    "best_weight_model_a",
-                    row.best_weight_model_a,
-                ),
-                (
-                    "best_ensemble_mae_log",
-                    row.best_ensemble_mae_log,
-                ),
-                (
-                    "model_a_mae_log",
-                    row.model_a_mae_log,
-                ),
-                (
-                    "model_b_mae_log",
-                    row.model_b_mae_log,
-                ),
-                (
-                    "better_single_mae_log",
-                    row.better_single_mae_log,
-                ),
-                (
-                    "improvement_vs_best_single",
-                    row.improvement_vs_best_single,
-                ),
+            for variable, val in (
+                ("best_weight_model_a", row.best_weight_model_a),
+                ("best_ensemble_mae_log", row.best_ensemble_mae_log),
+                ("model_a_mae_log", row.model_a_mae_log),
+                ("model_b_mae_log", row.model_b_mae_log),
+                ("better_single_mae_log", row.better_single_mae_log),
+                ("improvement_vs_best_single", row.improvement_vs_best_single),
             ):
-                _append_metric(
-                    diagnostics_rows,
-                    scope=(
-                        "model_weighted_ensemble_best"
-                    ),
-                    criterion=(
-                        "best_out_of_fold_weighted_blend"
-                    ),
-                    model_name=str(
-                        row.model_a
-                    ),
-                    candidate=str(
-                        row.model_b
-                    ),
-                    variable=variable,
-                    value=float(
-                        value
-                    ),
-                    n_rows=None,
-                )
+                _append_metric(diagnostics_rows, scope="model_weighted_ensemble_best",
+                               criterion="best_out_of_fold_weighted_blend", model_name=str(row.model_a),
+                               candidate=str(row.model_b), variable=variable, value=float(val))
+
         # ==================================================================
         # Value-model diagnostics — distinct from quantity OOF diagnostics.
         # Evaluation metrics are calculated ONLY on the model-selection holdout,

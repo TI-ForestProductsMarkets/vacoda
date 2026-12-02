@@ -28,7 +28,6 @@ import numpy as np
 
 import duckdb
 import matplotlib
-from matplotlib.lines import Line2D
 
 matplotlib.use("Agg")
 
@@ -240,6 +239,155 @@ def _format_percent(
 
     return f"{100.0 * float(value):.{digits}f}%"
 
+
+
+def _prediction_fit_metrics(
+    con: duckdb.DuckDBPyConnection,
+    view_name: str,
+) -> dict[str, float]:
+    """Full-population metrics; plotting samples never enter metric estimates."""
+    row = con.execute(f"""
+        SELECT COUNT(*) AS n,
+               AVG(ABS(LN(observed / predicted))) AS mae_log,
+               AVG(POWER(LN(observed / predicted), 2)) AS mse_log,
+               VAR_POP(LN(observed)) AS variance_log,
+               AVG(POWER(observed - predicted, 2)) AS mse_native,
+               VAR_POP(observed) AS variance_native,
+               AVG(CASE WHEN ABS(LN(observed / predicted)) <= LN(2.0)
+                   THEN 1.0 ELSE 0.0 END) AS within_2x
+        FROM {view_name}
+    """).fetchone()
+    n, mae, mse_log, var_log, mse_native, var_native, within = row
+    if not n:
+        raise RuntimeError(f"No assessable observations in {view_name}")
+    return {
+        "n": int(n), "mae_log": float(mae),
+        "r2_log": float(1 - mse_log / var_log) if var_log and var_log > 0 else float("nan"),
+        "r2_native": float(1 - mse_native / var_native) if var_native and var_native > 0 else float("nan"),
+        "within_2x": float(within),
+    }
+
+
+def _draw_prediction_hexbin(
+    ax, points: pd.DataFrame, *, title: str, stats: dict[str, float],
+    unit: str, include_multiplicative_guides: bool = True,
+):
+    """Observed vs predicted, using log axes and only valid positive pairs."""
+    x = points["predicted"].to_numpy(dtype=float)
+    y = points["observed"].to_numpy(dtype=float)
+    if not len(x):
+        raise RuntimeError(f"No plotting observations for {title}")
+    lower = max(min(float(x.min()), float(y.min())) / 1.25, 1e-12)
+    upper = max(float(x.max()), float(y.max())) * 1.25
+    hb = ax.hexbin(x, y, xscale="log", yscale="log", gridsize=58,
+                   mincnt=1, cmap="viridis", norm=matplotlib.colors.LogNorm())
+    ax.plot([lower, upper], [lower, upper], "--", color="crimson", linewidth=1.2)
+    if include_multiplicative_guides:
+        for factor in (2.0,):
+            ax.plot([lower, upper], [lower * factor, upper * factor],
+                    ":", color="grey", linewidth=0.8)
+            ax.plot([lower, upper], [lower / factor, upper / factor],
+                    ":", color="grey", linewidth=0.8)
+    ax.set_xlim(lower, upper)
+    ax.set_ylim(lower, upper)
+    ax.set_aspect("equal", adjustable="box")
+    ax.set_xlabel(f"Predicted ({unit})")
+    ax.set_ylabel(f"Observed ({unit})")
+    ax.set_title(title)
+    ax.text(0.035, 0.97,
+            f"n = {stats['n']:,}\nMAE(log) = {stats['mae_log']:.3f}\n"
+            f"R²(log) = {stats['r2_log']:.3f}\n"
+            f"R²({unit}) = {stats['r2_native']:.3f}\n"
+            f"Within 2× = {stats['within_2x']:.1%}",
+            transform=ax.transAxes, ha="left", va="top", fontsize=8,
+            bbox={"facecolor": "white", "alpha": 0.9, "edgecolor": "none"})
+    return hb
+
+
+def _plot_heldout_quantity_by_year(
+    *, predictions_path: Path, selected_model_name: str,
+    output_path: Path, threads: int,
+) -> None:
+    """Held-out quantity performance for the selected model by available year."""
+    with duckdb.connect() as con:
+        con.execute(f"SET threads = {int(threads)}")
+        columns = {row[0] for row in con.execute(
+            "DESCRIBE SELECT * FROM read_parquet(?)", [str(predictions_path)]
+        ).fetchall()}
+        required = {"held_out_year", "model_name", "target_quantity_kg", "prediction_quantity_kg"}
+        if required - columns:
+            raise RuntimeError("Quantity held-out predictions missing: " + ", ".join(sorted(required-columns)))
+        con.execute(f"""
+            CREATE TEMP VIEW quantity_heldout_fit AS
+            SELECT CAST(held_out_year AS INTEGER) AS year,
+                   CAST(target_quantity_kg AS DOUBLE) AS observed,
+                   CAST(prediction_quantity_kg AS DOUBLE) AS predicted
+            FROM read_parquet({sql_literal(predictions_path)})
+            WHERE model_name = {sql_literal(selected_model_name)}
+              AND isfinite(target_quantity_kg) AND target_quantity_kg > 0
+              AND isfinite(prediction_quantity_kg) AND prediction_quantity_kg > 0
+        """)
+        years = [r[0] for r in con.execute(
+            "SELECT DISTINCT year FROM quantity_heldout_fit WHERE year IS NOT NULL ORDER BY year"
+        ).fetchall()]
+        if not years:
+            raise RuntimeError("No valid selected-model held-out quantity predictions")
+        ncols = 2
+        nrows = math.ceil(len(years)/ncols)
+        fig, axes = plt.subplots(nrows, ncols, figsize=(13, 5.6*nrows), squeeze=False)
+        for ax, year in zip(axes.flat, years):
+            con.execute(f"CREATE OR REPLACE TEMP VIEW current_heldout_year AS "
+                        f"SELECT observed, predicted FROM quantity_heldout_fit WHERE year = {int(year)}")
+            stats = _prediction_fit_metrics(con, "current_heldout_year")
+            points = con.execute(
+                "SELECT * FROM current_heldout_year USING SAMPLE 18000 ROWS (reservoir)"
+            ).fetchdf()
+            hb = _draw_prediction_hexbin(ax, points, title=str(year), stats=stats, unit="kg")
+            fig.colorbar(hb, ax=ax, label="Sample bin count", fraction=0.046, pad=0.03)
+        for ax in list(axes.flat)[len(years):]:
+            ax.set_visible(False)
+        fig.suptitle("Selected quantity model — held-out observed vs predicted", fontsize=14)
+        fig.tight_layout()
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        fig.savefig(output_path, dpi=180, bbox_inches="tight")
+        plt.close(fig)
+
+
+def _plot_heldout_value_selection(
+    *, predictions_path: Path, selected_model_name: str,
+    output_path: Path, threads: int,
+) -> None:
+    """Independent value-selection holdout, never the calibration partition."""
+    with duckdb.connect() as con:
+        con.execute(f"SET threads = {int(threads)}")
+        columns = {row[0] for row in con.execute(
+            "DESCRIBE SELECT * FROM read_parquet(?)", [str(predictions_path)]
+        ).fetchall()}
+        required = {"model_name", "year", "holdout_use", "observed_value_constant_usd", "predicted_value_constant_usd"}
+        if required - columns:
+            raise RuntimeError("Value held-out predictions missing: " + ", ".join(sorted(required-columns)))
+        con.execute(f"""
+            CREATE TEMP VIEW value_selection_fit AS
+            SELECT CAST(observed_value_constant_usd AS DOUBLE) AS observed,
+                   CAST(predicted_value_constant_usd AS DOUBLE) AS predicted
+            FROM read_parquet({sql_literal(predictions_path)})
+            WHERE model_name = {sql_literal(selected_model_name)}
+              AND holdout_use = 'selection'
+              AND isfinite(observed_value_constant_usd) AND observed_value_constant_usd > 0
+              AND isfinite(predicted_value_constant_usd) AND predicted_value_constant_usd > 0
+        """)
+        stats = _prediction_fit_metrics(con, "value_selection_fit")
+        points = con.execute(
+            "SELECT * FROM value_selection_fit USING SAMPLE 35000 ROWS (reservoir)"
+        ).fetchdf()
+        fig, ax = plt.subplots(figsize=(8, 7))
+        hb = _draw_prediction_hexbin(ax, points, title="Value-model selection holdout",
+                                     stats=stats, unit="constant USD")
+        fig.colorbar(hb, ax=ax, label="Sample bin count")
+        fig.tight_layout()
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        fig.savefig(output_path, dpi=180, bbox_inches="tight")
+        plt.close(fig)
 
 
 def _plot_quantity_band_sensitivity(
@@ -460,15 +608,20 @@ def _plot_quantity_band_sensitivity(
         ),
     )
 
+    hexbins = []
     for ax, keep, title, r2 in panels:
 
-        ax.scatter(
+        hb = ax.hexbin(
             x[keep],
             y[keep],
-            s=3,
-            alpha=0.15,
-            rasterized=True,
+            xscale="log",
+            yscale="log",
+            gridsize=55,
+            mincnt=1,
+            cmap="viridis",
+            norm=matplotlib.colors.LogNorm(),
         )
+        hexbins.append(hb)
 
         ax.plot(
             [lower, upper],
@@ -507,7 +660,13 @@ def _plot_quantity_band_sensitivity(
 
         ax.grid(alpha=0.2)
 
-    fig.tight_layout()
+    # Same density normalization on both panels, for a fair comparison.
+    max_count = max(float(hb.get_array().max()) for hb in hexbins)
+    common_norm = matplotlib.colors.LogNorm(vmin=1, vmax=max(1.001, max_count))
+    for hb in hexbins:
+        hb.set_norm(common_norm)
+    fig.colorbar(hexbins[0], ax=list(axes), label="Sample bin count", fraction=0.035, pad=0.035)
+    fig.subplots_adjust(wspace=0.32, right=0.87)
 
     output_path = Path(output_path)
     output_path.parent.mkdir(
@@ -2771,6 +2930,12 @@ def _build_validation_figure_paths(
         "quantity_band_sensitivity": (
             figure_dir / f"{prefix}quantity_band_sensitivity.png"
         ),
+        "heldout_quantity_by_year": (
+            figure_dir / f"{prefix}heldout_quantity_by_year.png"
+        ),
+        "heldout_value_selection": (
+            figure_dir / f"{prefix}heldout_value_selection.png"
+        ),
 
         "inference_residual_by_year": (
             figure_dir
@@ -2796,6 +2961,7 @@ def build_validation_report(
     diagnostics_path: Path,
     release_readiness_path: Path,
     model_predictions_path: Path,
+    value_model_predictions_path: Path,
     inference_path: Path, 
     run_id: str,
     force: bool = False,
@@ -2812,6 +2978,8 @@ def build_validation_report(
     diagnostics_path = Path(diagnostics_path)
     release_readiness_path = Path(release_readiness_path)
     inference_path = Path(inference_path)
+    value_model_predictions_path = Path(value_model_predictions_path)
+    model_predictions_path = Path(model_predictions_path)
 
     for label, path in (
         ("prepared Validation input", prepared_input_path),
@@ -2819,6 +2987,8 @@ def build_validation_report(
         ("Validation diagnostics", diagnostics_path),
         ("Validation release readiness", release_readiness_path),
         ("Validation inference", inference_path),
+        ("Quantity held-out predictions", model_predictions_path),
+        ("Value held-out predictions", value_model_predictions_path),
     ):
         if not path.is_file():
             raise FileNotFoundError(
@@ -4518,6 +4688,13 @@ def build_validation_report(
             mirror_output_path=figure_paths["model_oof_quantity_mirror"],
         )
 
+        _plot_heldout_quantity_by_year(
+            predictions_path=model_predictions_path,
+            selected_model_name=selected_model_name,
+            output_path=figure_paths["heldout_quantity_by_year"],
+            threads=cfg.engine.threads,
+        )
+
         _plot_training_uv_distance_distribution(
             diagnostics=diagnostics,
             output_path=figure_paths[
@@ -4854,6 +5031,12 @@ def build_validation_report(
             raise RuntimeError("Value-model diagnostics are incomplete for reporting")
         selected_value_name = str(value_selection.iloc[0]["model_name"])
         selected_value_type = str(value_selection.iloc[0]["variable"])
+        _plot_heldout_value_selection(
+            predictions_path=value_model_predictions_path,
+            selected_model_name=selected_value_name,
+            output_path=figure_paths["heldout_value_selection"],
+            threads=cfg.engine.threads,
+        )
         value_comparison_pivot = value_comparison.pivot_table(
             index=["model_name", "n_rows"], columns="variable", values="value",
             aggfunc="first",
@@ -4885,6 +5068,17 @@ def build_validation_report(
             f"**Selected value model:** {_model_definition(selected_value_name)} "
             f"(`{selected_value_type}`); held-out selection MAE (log): "
             f"**{_format_number(float(value_selection.iloc[0]['value']), digits=4)}**.", "",
+            "**Held-out value-model fit (selection partition only).** "
+            "The hexbin plot displays valid observed and predicted trade values "
+            "in constant USD. Statistics cover the full selection partition, "
+            "not the model-fitting population.", "",
+            markdown_image(
+                "Held-out value observed versus predicted",
+                figure_paths["heldout_value_selection"],
+                document_path=report_path,
+                width=850,
+                height=None,
+            ), "",
             "### 8.3. Production model fitting", "",
             f"The selected architecture was separately fitted to "
             f"**{_format_integer(fit_values.get('training_rows'))}** "
@@ -5262,6 +5456,19 @@ def build_validation_report(
                 width=850,
             ),
             "",
+            "**Held-out observed versus predicted quantities by validation year.** "
+            "Each panel uses the selected model's temporally held-out observations; "
+            "performance metrics are computed on all valid held-out observations "
+            "and the hexbin display uses a sample.",
+            "",
+            markdown_image(
+                "Held-out quantity observed versus predicted by year",
+                figure_paths["heldout_quantity_by_year"],
+                document_path=report_path,
+                width=1000,
+                height=None,
+            ),
+            "",
             "### 6.3. Out-of-fold residual distribution",
             "",
             (
@@ -5448,6 +5655,7 @@ def build_validation_report(
                 figure_paths["quantity_band_sensitivity"],
                 document_path=report_path,
                 width=1000,
+                height=None,
             ),
             "",
             _markdown_table(band_display),
@@ -5471,8 +5679,8 @@ def build_validation_report(
             "",
             (
                 "The robust residual scale is estimated as "
-                "1.4826 × MAD of production log residuals around their median. "
-                "The equivalent robust-sigma threshold is ln(factor) divided "
+                "MAD of production log residuals around their median. "
+                "The equivalent raw-MAD threshold is ln(factor) divided "
                 "by this scale. Multiplicative bands are centred on zero "
                 "log residual (perfect prediction), whereas MAD is calculated "
                 "around the residual median. These are descriptive scale "
