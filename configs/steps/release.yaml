@@ -59,16 +59,12 @@ release:
       # Quantity assessment
       - model_prediction_quantity_kg
       - quantity_reconciled_kg
-      - quantity_lower_kg
-      - quantity_upper_kg
-      - quantity_plausibility_status
+      - quantity_deviation_score
 
       # Value assessment (constant USD)
       - model_prediction_value
       - trade_value_reconciled_constant_usd
-      - value_lower_constant_usd
-      - value_upper_constant_usd
-      - value_plausibility_status
+      - value_deviation_score
 
       # Model provenance
       - validation_model_name
@@ -86,7 +82,6 @@ release:
       - pair_uses_estimated_weight
 
       # Reconciliation and value provenance
-      - trade_value_reconciled_constant_usd
       - cif_fob_factor_applied
       - cif_fob_factor_applied_source
       - exporter_adjusted_weight
@@ -115,7 +110,6 @@ release:
       - importer_seen
       - hs6_seen
       - hs4_seen
-      - validation_model_name
       - validation_model_type
 
   logging:

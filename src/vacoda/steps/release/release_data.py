@@ -1,7 +1,7 @@
 """
 
 vacoda.steps.release.release_data
------------------------------
+
 VACODA Release candidate construction.
 
 Combine canonical Validation Prepared and Inference on bilateral keys, write

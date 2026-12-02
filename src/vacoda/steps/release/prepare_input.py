@@ -1,6 +1,6 @@
 """
 vacoda.steps.release.prepare_input
------------------------------
+
 Resolve the two validated inputs required by VACODA Release.
 """
 from __future__ import annotations
@@ -11,33 +11,12 @@ from typing import Any
 
 from vacoda.config.steps.release import ReleaseConfig
 from vacoda.config.steps.validation import ValidationConfig
-from vacoda.steps.validation.training_sample import training_definition_name
 from vacoda.pipeline.checkpoint import (
     file_fingerprint,
     semantic_config_fingerprint,
     load_checkpoint,
     write_local_checkpoint,
 )
-
-def resolve_release_inputs(
-    *,
-    cfg: ReleaseConfig,
-    validation_cfg: ValidationConfig,
-) -> dict[str, Any]:
-    """Resolve Release inputs using YAML and Validation's training identity."""
-    if cfg.scope != validation_cfg.scope:
-        raise ValueError("Release and Validation scopes do not match.")
-
-    training_definition = training_definition_name(cfg=validation_cfg)
-    prepared_path = cfg.prepared_input_path()
-    inference_path = cfg.inference_input_path(
-        training_definition=training_definition
-    )
-    return {
-        "prepared_input_path": prepared_path,
-        "inference_input_path": inference_path,
-        "training_definition": training_definition,
-    }
 
 
 def _require_parquet(label: str, path: Path) -> None:
@@ -58,15 +37,18 @@ def prepare_release_input(
     *,
     cfg: ReleaseConfig,
     validation_cfg: ValidationConfig,
+    prepared_input_path: Path,
+    inference_input_path: Path,
     run_id: str,
     checkpoint_dir: Path,
     logger,
 ) -> dict[str, Any]:
     """Resolve and verify the two Validation artifacts consumed by Release."""
     start = perf_counter()
-    resolved = resolve_release_inputs(cfg=cfg, validation_cfg=validation_cfg)
-    prepared_path = resolved["prepared_input_path"]
-    inference_path = resolved["inference_input_path"]
+
+    ## Check for a reusable checkpoint to avoid reprocessing the same inputs.
+    prepared_path = Path(prepared_input_path)
+    inference_path = Path(inference_input_path)
     checkpoint_path = checkpoint_dir / "prepare_input.json"
 
     config_fp = semantic_config_fingerprint(
@@ -105,7 +87,6 @@ def prepare_release_input(
             "run_id": run_id,
             "prepared_input_path": prepared_path,
             "inference_input_path": inference_path,
-            "training_definition": resolved["training_definition"],
             "duration_seconds": perf_counter() - start,
         }
 
@@ -121,7 +102,6 @@ def prepare_release_input(
     )
 
     logger.info("Release input preparation complete.")
-    logger.info("  Training definition: %s", resolved["training_definition"])
     logger.info("  Validation Prepared: %s", prepared_path)
     logger.info("  Validation Inference: %s", inference_path)
 
@@ -130,6 +110,5 @@ def prepare_release_input(
         "run_id": run_id,
         "prepared_input_path": prepared_path,
         "inference_input_path": inference_path,
-        "training_definition": resolved["training_definition"],
         "duration_seconds": perf_counter() - start,
     }
