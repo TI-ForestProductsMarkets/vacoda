@@ -646,6 +646,7 @@ def run_validation_workflow(
                 diagnostics_path=diagnostics_path,
                 release_readiness_path=release_readiness_path,
                 model_predictions_path=model_predictions_path,
+                value_model_predictions_path=value_selection_predictions_path,
                 inference_path=inference_path, 
                 run_id=run_id,
                 force=force,

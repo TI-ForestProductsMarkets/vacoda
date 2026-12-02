@@ -633,6 +633,7 @@ def _determine_embedding_best_epoch(
     x_numeric: np.ndarray,
     x_categorical: np.ndarray,
     y: np.ndarray,
+    history_rows: list[dict[str, Any]],
     fitting_indices: np.ndarray,
     validation_indices: np.ndarray,
     category_sizes: list[int],
@@ -970,6 +971,14 @@ def _determine_embedding_best_epoch(
             - phase_start
         )
 
+        history_rows.append({
+            "phase": "epoch_selection",
+            "epoch": int(epoch),
+            "train_loss": float(training_loss),
+            "internal_validation_loss": float(internal_loss),
+            "epoch_seconds": float(epoch_elapsed),
+            "loss_function": loss_name,
+        })
         logger.info(
             "    Epoch %d — train_%s_log=%.6f, "
             "internal_validation_%s_log=%.6f, "
@@ -1062,6 +1071,7 @@ def _fit_embedding_full_population(
     x_numeric: np.ndarray,
     x_categorical: np.ndarray,
     y: np.ndarray,
+    history_rows: list[dict[str, Any]],
     category_sizes: list[int],
     parameters: dict[str, Any],
     final_epochs: int,
@@ -1264,6 +1274,15 @@ def _fit_embedding_full_population(
                 final_epochs - epoch
             )
         )
+
+        history_rows.append({
+            "phase": "final_fit",
+            "epoch": int(epoch),
+            "train_loss": float(training_loss),
+            "internal_validation_loss": None,
+            "epoch_seconds": float(epoch_elapsed),
+            "loss_function": loss_name,
+        })
 
         logger.info(
             "    Final fit epoch %d/%d — "
@@ -2238,6 +2257,7 @@ def fit_selected_validation_model(
         # valid because the complete fit identity was checked above.
         final_epochs = None
         epoch_selection_validation_loss = None
+        
         if output_path.is_file():
             with duckdb.connect() as metadata_con:
                 row = metadata_con.execute(
@@ -2358,6 +2378,8 @@ def fit_selected_validation_model(
         None
     )
 
+    history_rows: list[dict[str, Any]] = []
+    
     # ==================================================================
     # Embedding MLP
     # ==================================================================
@@ -2491,9 +2513,10 @@ def fit_selected_validation_model(
             epoch_selection_validation_loss,
             phase_a_duration_seconds,
         ) = _determine_embedding_best_epoch(
-                x_numeric=(
-                    phase_a_all_numeric
-                ),
+            history_rows=history_rows,
+            x_numeric=(
+                phase_a_all_numeric
+            ),
                 x_categorical=(
                     phase_a_all_categorical
                 ),
@@ -2554,6 +2577,7 @@ def fit_selected_validation_model(
             final_model,
             phase_b_duration_seconds,
         ) = _fit_embedding_full_population(
+            history_rows=history_rows,
             x_numeric=(
                 final_numeric
             ),
@@ -2844,6 +2868,52 @@ def fit_selected_validation_model(
             )
         )
 
+
+    # ------------------------------------------------------------------
+    # Persist embedding-model training history
+    # ------------------------------------------------------------------
+
+    if selected_model_type == "embedding_mlp":
+
+        if not history_rows:
+            raise RuntimeError(
+                "Embedding model fitting produced no training history."
+            )
+
+        history_path = output_path.with_name(
+            output_path.stem.replace(
+                "_fitted_model",
+                "_training_history",
+            ) + ".parquet"
+        )
+
+        history = pd.DataFrame(history_rows)
+
+        history["model_name"] = selected_model_name
+        history["model_type"] = selected_model_type
+        history["training_data_sha256"] = training_data_sha256
+        history["selected_final_epoch"] = int(final_epochs)
+
+        temporary_history_path = history_path.with_suffix(
+            history_path.suffix + ".tmp"
+        )
+
+        with duckdb.connect() as history_con:
+            history_con.register("training_history", history)
+
+            history_con.execute(f"""
+                COPY training_history
+                TO {sql_literal(temporary_history_path)}
+                (FORMAT PARQUET, COMPRESSION ZSTD)
+            """)
+
+        temporary_history_path.replace(history_path)
+
+        logger.info(
+            "  Training history saved: %s (%d epochs)",
+            history_path,
+            len(history),
+        )
     # ------------------------------------------------------------------
     # Bundle manifest
     # ------------------------------------------------------------------
