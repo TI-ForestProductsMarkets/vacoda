@@ -189,6 +189,8 @@ def compare_and_select_value_model(
     logger.info("Selected value model: %s (held-out log MAE %.6f).", name, mae)
 
     return {
+        "value_model_predictions_path": predictions_path,
+        "value_selected_model_path": selected_path,
         "predictions_path": predictions_path,
         "model_path": selected_path,
         "model_name": name,
