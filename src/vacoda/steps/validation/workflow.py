@@ -647,6 +647,8 @@ def run_validation_workflow(
                 release_readiness_path=release_readiness_path,
                 model_predictions_path=model_predictions_path,
                 value_model_predictions_path=value_selection_predictions_path,
+                quantity_history_path=fitted_model_result["history_path"],
+                value_history_path=value_fitted_model_result["history_path"],
                 inference_path=inference_path, 
                 run_id=run_id,
                 force=force,

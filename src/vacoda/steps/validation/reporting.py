@@ -2930,6 +2930,12 @@ def _build_validation_figure_paths(
         "quantity_band_sensitivity": (
             figure_dir / f"{prefix}quantity_band_sensitivity.png"
         ),
+        "quantity_training_history": (
+            figure_dir / f"{prefix}quantity_training_history.png"
+        ),
+        "value_training_history": (
+            figure_dir / f"{prefix}value_training_history.png"
+        ),
         "heldout_quantity_by_year": (
             figure_dir / f"{prefix}heldout_quantity_by_year.png"
         ),
@@ -2947,6 +2953,73 @@ def _build_validation_figure_paths(
     }
 
 
+
+def _plot_embedding_training_history(
+    *,
+    history_path: Path,
+    output_path: Path,
+    title: str,
+) -> dict[str, Any]:
+    """Plot the internal epoch-selection losses; Phase B is a separate fit."""
+    with duckdb.connect() as con:
+        history = con.execute(
+            "SELECT phase, epoch, train_loss, internal_validation_loss, "
+            "loss_function, selected_final_epoch "
+            "FROM read_parquet(?) ORDER BY epoch",
+            [str(history_path)],
+        ).df()
+
+    phase_a = history.loc[history["phase"].eq("epoch_selection")].copy()
+    if phase_a.empty:
+        raise RuntimeError(f"No Phase A epoch-selection history in {history_path}")
+    if phase_a["epoch"].duplicated().any():
+        raise RuntimeError(f"Duplicated Phase A epochs in {history_path}")
+    for column in ("epoch", "train_loss", "internal_validation_loss", "selected_final_epoch"):
+        phase_a[column] = pd.to_numeric(phase_a[column], errors="coerce")
+    if phase_a[["epoch", "train_loss", "internal_validation_loss", "selected_final_epoch"]].isna().any().any():
+        raise RuntimeError(f"Incomplete epoch-selection history in {history_path}")
+    if not np.isfinite(phase_a[["train_loss", "internal_validation_loss"]].to_numpy(dtype=float)).all():
+        raise RuntimeError(f"Non-finite training losses in {history_path}")
+    selected = phase_a["selected_final_epoch"].unique()
+    loss_names = phase_a["loss_function"].dropna().unique()
+    if len(selected) != 1 or len(loss_names) != 1:
+        raise RuntimeError(f"Inconsistent epoch-selection metadata in {history_path}")
+    best_epoch = int(selected[0])
+    matches = phase_a.loc[phase_a["epoch"].eq(best_epoch)]
+    if len(matches) != 1:
+        raise RuntimeError(f"Selected epoch {best_epoch} missing from {history_path}")
+    best_validation_loss = float(matches.iloc[0]["internal_validation_loss"])
+    observed_min = float(phase_a["internal_validation_loss"].min())
+    if not np.isclose(best_validation_loss, observed_min, rtol=0, atol=1e-8):
+        raise RuntimeError(f"Stored selected epoch does not minimize validation loss in {history_path}")
+
+    phase_a = phase_a.sort_values("epoch")
+    metric = str(loss_names[0]).upper()
+    fig, ax = plt.subplots(figsize=(10, 5.5))
+    ax.plot(phase_a["epoch"], phase_a["train_loss"], marker="o", markersize=3,
+            linewidth=1.5, label=f"Training {metric}")
+    ax.plot(phase_a["epoch"], phase_a["internal_validation_loss"], marker="o", markersize=3,
+            linewidth=1.5, label=f"Internal-validation {metric}")
+    ax.axvline(best_epoch, linestyle="--", linewidth=1.3, color="gray",
+               label=f"Selected epoch {best_epoch}")
+    ax.scatter([best_epoch], [best_validation_loss], s=85, marker="*", zorder=5)
+    ax.annotate(f"Best: epoch {best_epoch}\nValidation {metric} = {best_validation_loss:.6f}",
+                xy=(best_epoch, best_validation_loss), xytext=(12, 14),
+                textcoords="offset points", fontsize=9,
+                bbox={"facecolor": "white", "alpha": 0.9, "edgecolor": "gray"})
+    ax.set_xlabel("Epoch (Phase A)")
+    ax.set_ylabel(f"{metric} (log-target scale)")
+    ax.set_title(title)
+    ax.grid(alpha=0.25)
+    ax.legend(loc="best")
+    fig.tight_layout()
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(output_path, dpi=180, bbox_inches="tight")
+    plt.close(fig)
+    return {"selected_epoch": best_epoch, "validation_loss": best_validation_loss,
+            "epochs_evaluated": len(phase_a), "metric": metric}
+
+
 # ======================================================================
 # Main reporting function
 # ======================================================================
@@ -2962,6 +3035,8 @@ def build_validation_report(
     release_readiness_path: Path,
     model_predictions_path: Path,
     value_model_predictions_path: Path,
+    quantity_history_path: Path,
+    value_history_path: Path,
     inference_path: Path, 
     run_id: str,
     force: bool = False,
@@ -2980,6 +3055,8 @@ def build_validation_report(
     inference_path = Path(inference_path)
     value_model_predictions_path = Path(value_model_predictions_path)
     model_predictions_path = Path(model_predictions_path)
+    quantity_history_path = Path(quantity_history_path)
+    value_history_path = Path(value_history_path)
 
     for label, path in (
         ("prepared Validation input", prepared_input_path),
@@ -2989,6 +3066,8 @@ def build_validation_report(
         ("Validation inference", inference_path),
         ("Quantity held-out predictions", model_predictions_path),
         ("Value held-out predictions", value_model_predictions_path),
+        ("Quantity training history", quantity_history_path),
+        ("Value training history", value_history_path),
     ):
         if not path.is_file():
             raise FileNotFoundError(
@@ -4679,6 +4758,17 @@ def build_validation_report(
             figure_dir=figure_dir,
             target_hs=cfg.scope.target_hs,
         )
+        quantity_history_summary = _plot_embedding_training_history(
+            history_path=quantity_history_path,
+            output_path=figure_paths["quantity_training_history"],
+            title="Quantity model — training and internal-validation loss",
+        )
+        value_history_summary = _plot_embedding_training_history(
+            history_path=value_history_path,
+            output_path=figure_paths["value_training_history"],
+            title="Value model — training and internal-validation loss",
+        )
+
         oof_error_summary = _plot_quantity_error_and_mirror_disagreement(
             con=con,
             prepared_input_path=prepared_input_path,
@@ -5080,6 +5170,19 @@ def build_validation_report(
                 height=None,
             ), "",
             "### 8.3. Production model fitting", "",
+            "**Internal epoch-selection history (Phase A).** Training and "
+            "internal-validation losses are shown across epochs. The selected "
+            "epoch minimizes internal-validation loss; Phase B refits a fresh "
+            "network on the full selected training population for that many epochs.", "",
+            f"Selected epoch: **{value_history_summary['selected_epoch']}**; "
+            f"minimum internal-validation {value_history_summary['metric']} "
+            f"(log-target scale): **{value_history_summary['validation_loss']:.6f}**.", "",
+            markdown_image(
+                "Value model epoch-selection history",
+                figure_paths["value_training_history"],
+                document_path=report_path,
+                width=850,
+            ), "",
             f"The selected architecture was separately fitted to "
             f"**{_format_integer(fit_values.get('training_rows'))}** "
             f"training-selected observations "
@@ -5447,6 +5550,20 @@ def build_validation_report(
             "",
             _markdown_table(model_performance_display),
             "",
+            "**Production model epoch selection (Phase A).** Training and "
+            "internal-validation losses are measured on the internal split "
+            "of the selected training population; these are not the temporally "
+            "held-out out-of-fold metrics shown below. Phase B refits a fresh "
+            "network for the selected number of epochs.", "",
+            f"Selected epoch: **{quantity_history_summary['selected_epoch']}**; "
+            f"minimum internal-validation {quantity_history_summary['metric']} "
+            f"(log-target scale): **{quantity_history_summary['validation_loss']:.6f}**.", "",
+            markdown_image(
+                "Quantity model epoch-selection history",
+                figure_paths["quantity_training_history"],
+                document_path=report_path,
+                width=850,
+            ), "",
             "### 6.2. Performance by validation year",
             "",
             markdown_image(

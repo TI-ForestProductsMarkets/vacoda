@@ -1957,6 +1957,16 @@ def fit_selected_validation_model(
         )
     )
 
+    history_path = (
+        output_path.with_name(
+            output_path.stem.replace(
+                "_fitted_model",
+                "_training_history",
+            ) + ".parquet"
+        )
+        if selected_model_type == "embedding_mlp"
+        else None
+    )
     output_path.parent.mkdir(
         parents=True,
         exist_ok=True,
@@ -2339,6 +2349,11 @@ def fit_selected_validation_model(
             "final_epochs": final_epochs,
             "epoch_selection_validation_loss": epoch_selection_validation_loss,
             "duration_seconds": elapsed,
+            "history_path": (
+                history_path
+                if history_path is not None and history_path.is_file()
+                else None
+            ),
             "reused": True,
         }
 
@@ -2880,13 +2895,6 @@ def fit_selected_validation_model(
                 "Embedding model fitting produced no training history."
             )
 
-        history_path = output_path.with_name(
-            output_path.stem.replace(
-                "_fitted_model",
-                "_training_history",
-            ) + ".parquet"
-        )
-
         history = pd.DataFrame(history_rows)
 
         history["model_name"] = selected_model_name
@@ -3036,6 +3044,11 @@ def fit_selected_validation_model(
             selected_model_type
         ),
 
+        "history_path": (
+            history_path
+            if history_path is not None and history_path.is_file()
+            else None
+        ),
         "training_rows": (
             training_rows
         ),
