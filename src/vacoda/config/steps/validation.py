@@ -275,6 +275,7 @@ class ValidationProductsConfig:
     inference_audit: ValidationProductConfig
     quantity_plausibility: ValidationProductConfig
     release_readiness: ValidationProductConfig
+    validated_data: ValidationProductConfig
     diagnostics: ValidationProductConfig
 
     @classmethod
@@ -309,6 +310,7 @@ class ValidationProductsConfig:
             inference_audit=product("inference_audit"),
             quantity_plausibility=product("quantity_plausibility"),
             release_readiness=product("release_readiness"),
+            validated_data=product("validated_data"),
             diagnostics=product("diagnostics"),
         )
 
@@ -1642,6 +1644,7 @@ class ValidationConfig:
             "inference_audit": self.products.inference_audit,
             "quantity_plausibility": self.products.quantity_plausibility,
             "release_readiness": self.products.release_readiness,
+            "validated_data": self.products.validated_data,
             "diagnostics": self.products.diagnostics,
         }
 
@@ -1675,6 +1678,7 @@ class ValidationConfig:
                 "inference_audit",
                 "quantity_plausibility",
                 "release_readiness",
+                "validated_data",
                 "diagnostics",
             )
         }
@@ -1698,6 +1702,7 @@ class ValidationConfig:
             "inference_audit": self.products.inference_audit.enable,
             "quantity_plausibility": self.products.quantity_plausibility.enable,
             "release_readiness": self.products.release_readiness.enable,
+            "validated_data": self.products.validated_data.enable,
             "diagnostics": self.products.diagnostics.enable,
         }
 

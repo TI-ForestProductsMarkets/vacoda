@@ -984,6 +984,7 @@ def _fit_predict_embedding_mlp(
     category_sizes: list[int],
     parameters: dict[str, Any],
     cfg: ValidationConfig,
+    history_rows: list[dict[str, Any]] | None = None,
     logger,
 ) -> np.ndarray:
 
@@ -1296,8 +1297,12 @@ def _fit_predict_embedding_mlp(
             ).item() if total_variance.item() > 0 else float("nan")
 
             # R²(kg)
-            observed_kg = internal_target.double().exp()
-            predicted_kg = internal_prediction.double().exp()
+            if cfg.model.target.transform == "log":
+                observed_kg = internal_target.double().exp()
+                predicted_kg = internal_prediction.double().exp()
+            else:
+                observed_kg = internal_target.double()
+                predicted_kg = internal_prediction.double()
 
             total_variance_kg = (
                 observed_kg - observed_kg.mean()
@@ -1312,6 +1317,19 @@ def _fit_predict_embedding_mlp(
                 and torch.isfinite(predicted_kg).all().item()
                 and torch.isfinite(total_variance_kg).item()
             ) else float("nan")
+
+
+        if history_rows is not None:
+            history_rows.append({
+                "epoch": int(epoch),
+                "loss_function": loss_name,
+                "train_loss": float(training_loss),
+                "internal_validation_loss": float(internal_loss),
+                "validation_mae_log": float(validation_mae),
+                "validation_mse_log": float(validation_mse),
+                "validation_r2_log": float(validation_r2_log),
+                "validation_r2_kg": float(validation_r2_kg),
+            })
 
         logger.info(
             "  Embedding MLP epoch %d — "
@@ -2673,6 +2691,7 @@ def train_validation_models(
                 # Fold-local feature encoding
                 # ------------------------------------------------------
 
+                history_rows: list[dict[str, Any]] = []
                 if model_cfg.type == "embedding_mlp":
 
                     (
@@ -2728,6 +2747,9 @@ def train_validation_models(
                             ),
                             cfg=cfg,
                             logger=logger,
+                            history_rows=(
+                                history_rows
+                            )
                         )
                     )
 
@@ -2871,6 +2893,33 @@ def train_validation_models(
                 # ------------------------------------------------------
                 # Persist fold immediately
                 # ------------------------------------------------------
+
+                if history_rows:
+                    history = pd.DataFrame(history_rows)
+
+                    history.insert(0, "held_out_year", int(held_out_year))
+                    history.insert(0, "model_name", model_name)
+
+                    history_path = (
+                        fold_checkpoint_paths["predictions"].parent
+                        / "training_history.parquet"
+                    )
+
+                    history_path.parent.mkdir(
+                        parents=True,
+                        exist_ok=True,
+                    )
+
+                    history.to_parquet(
+                        history_path,
+                        index=False,
+                        compression="zstd",
+                    )
+
+                    logger.info(
+                        "  Fold training history saved: %s",
+                        history_path,
+                    )
 
                 fold_checkpoint_path = (
                     _write_model_fold_checkpoint(

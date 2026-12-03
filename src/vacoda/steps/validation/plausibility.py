@@ -440,6 +440,8 @@ def build_plausibility(
         
     ## Build or reuse the plausibility calibration artifacts for quantity and value.
     base_output = cfg.product_path("quantity_plausibility")
+    prepared_path = cfg.product_path("prepared_input")
+    validated_path = cfg.product_path("validated_data")
     definition = training_definition_name(cfg=cfg)
 
     loss = cfg.model.models.enabled()[primary_model_name].parameters["loss"].lower()
@@ -571,6 +573,91 @@ def build_plausibility(
             "SELECT MIN(calibration_year) FROM value_calibration"
         ).fetchone()[0]
 
+
+        # --------------------------------------------------------------
+        # Final Validation dataset
+        # --------------------------------------------------------------
+        validated_payload = {
+            "prepared": file_stat_fingerprint(prepared_path),
+            "inference": file_stat_fingerprint(inference_path),
+            "plausibility": file_stat_fingerprint(output_path),
+        }
+
+        validated_reusable, _ = validate_manifest(
+            artifact_path=validated_path,
+            manifest_path=manifest_path_for(validated_path),
+            expected_payload=validated_payload,
+        )
+
+        if validated_reusable and not force:
+            logger.info("REUSE — Validated dataset: %s", validated_path)
+        else:
+            logger.info("REBUILD — Validated dataset: %s", validated_path)
+
+            prepared_sql = sql_literal(prepared_path)
+            inference_sql = sql_literal(inference_path)
+            plausibility_sql = sql_literal(output_path)
+
+            join_keys = ", ".join(KEYS)
+
+            con.execute(f"""
+                CREATE TEMP VIEW validated_data AS
+                SELECT
+                    p.*,
+                    i.* EXCLUDE (
+                        year, exporter_iso, importer_iso, target_cmd,
+                        trade_value_reconciled_constant_usd,
+                        quantity_reconciled_kg,
+                        trade_value_reconciled,
+                        imputation_method
+                    ),
+                    s.quantity_deviation_score,
+                    s.value_deviation_score
+                FROM read_parquet({prepared_sql}) AS p
+                INNER JOIN read_parquet({inference_sql}) AS i
+                    USING ({join_keys})
+                INNER JOIN read_parquet({plausibility_sql}) AS s
+                    USING ({join_keys})
+            """)
+
+            expected = con.execute(
+                f"SELECT COUNT(*) FROM read_parquet({prepared_sql})"
+            ).fetchone()[0]
+
+            actual, distinct_keys = con.execute("""
+                SELECT
+                    COUNT(*),
+                    COUNT(DISTINCT (
+                        year, exporter_iso, importer_iso, target_cmd
+                    ))
+                FROM validated_data
+            """).fetchone()
+
+            if actual != expected or actual != distinct_keys:
+                raise RuntimeError(
+                    "Validated dataset population mismatch: "
+                    f"prepared={expected}, validated={actual}, "
+                    f"distinct_keys={distinct_keys}"
+                )
+
+            validated_path.parent.mkdir(parents=True, exist_ok=True)
+
+            with TemporaryDirectory(dir=validated_path.parent) as directory:
+                temp = Path(directory) / validated_path.name
+                con.execute(f"""
+                    COPY validated_data
+                    TO {sql_literal(temp)}
+                    (FORMAT PARQUET, COMPRESSION ZSTD)
+                """)
+                temp.replace(validated_path)
+
+            write_manifest(
+                manifest_path=manifest_path_for(validated_path),
+                artifact_name="validation_validated_data",
+                semantic_payload=validated_payload,
+                artifact_path=validated_path,
+            )
+
     if not reusable:
         write_manifest(
             manifest_path=manifest_path_for(output_path),
@@ -587,6 +674,7 @@ def build_plausibility(
         "quantity_calibration_path": quantity_calibration_path,
         "value_calibration_path": value_calibration_path,
         "calibration_path": quantity_calibration_path,  
+        "validated_data_path": validated_path,
         "quantity_summary": summaries["quantity"],
         "value_summary": summaries["value"],
         "summary": summaries["quantity"],  
