@@ -77,10 +77,6 @@ validation:
       enable: true
       filename: "audits/target_{target_hs_lower}_release_readiness.parquet"
 
-    validated_data:
-      enable: true
-      filename: "comtrade_target_{target_hs_lower}_validated.parquet"
-
     diagnostics:
       enable: true
       filename: "diagnostics/target_{target_hs_lower}_diagnostics.parquet"
@@ -226,7 +222,7 @@ validation:
           loss: "mae"
           batch_size: 4096
           learning_rate: 0.001
-          max_epochs: 70
+          max_epochs: 35
           patience: 5
           early_stopping: true
 
@@ -248,7 +244,7 @@ validation:
           loss : "mae"
           batch_size: 8192
           learning_rate: 0.001
-          max_epochs: 70
+          max_epochs: 35
           patience: 5
           early_stopping: true
 
@@ -269,7 +265,7 @@ validation:
           loss : "mae"
           batch_size: 16384
           learning_rate: 0.001
-          max_epochs: 70
+          max_epochs: 35
           patience: 5
           early_stopping: true
 
