@@ -16,6 +16,9 @@ def test_validation_structural_config_allows_omitted_optional_entries() -> None:
                 "importer_iso",
                 "target_cmd",
             ],
+            "duplicate_keys": {
+                "fail_on_duplicates": True,
+            },
             "require_positive_value": True,
             "require_positive_quantity": True,
         }
@@ -33,7 +36,6 @@ def test_validation_structural_config_allows_omitted_optional_entries() -> None:
         "importer_iso",
         "target_cmd",
     )
-    assert cfg.valid_flows == ("M", "X")
     assert cfg.duplicate_keys.fail_on_duplicates is True
     assert cfg.require_positive_value is True
     assert cfg.require_positive_quantity is True

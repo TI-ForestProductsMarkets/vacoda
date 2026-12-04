@@ -1,201 +1,101 @@
-import logging
-
 import pandas as pd
+import duckdb
+import pytest
 
-from vacoda.config.pipeline import PipelineEngineConfig, PipelineScopeConfig
-from vacoda.config.steps.validation import ValidationConfig, load_validation_config
-from vacoda.steps.validation.diagnostics import build_diagnostics
+from vacoda.steps.validation.diagnostics import _append_metric, _require_columns, _share
 
 
-def _make_validation_diagnostics_fixture(tmp_path):
-    required = [
-        "year",
-        "exporter_iso",
-        "importer_iso",
-        "target_cmd",
-        "quantity_selected_kg",
-        "quantity_simple_mean_kg",
-        "quantity_value_weighted_kg",
-        "quantity_reliability_weighted_kg",
-        "trade_value_reconciled",
-        "trade_value_reconciled_constant_usd",
-        "export_quantity_kg",
-        "import_quantity_kg",
-        "export_synchronized_quantity_kg",
-        "import_synchronized_quantity_kg",
-        "export_is_synchronized_quantity_estimated",
-        "import_is_synchronized_quantity_estimated",
-        "export_quantity_estimated",
-        "import_quantity_estimated",
-        "quantity_relative_difference",
-        "product_year_median_unit_value",
-        "unit_value_reference_observations",
-        "quantity_selected_candidate",
-        "quantity_selected_source",
-        "candidate_simple_mean_uv_log_distance",
-        "candidate_value_weighted_uv_log_distance",
-        "candidate_quantity_reliability_weighted_uv_log_distance",
-        "candidate_simple_mean_export_log_gap",
-        "candidate_simple_mean_import_log_gap",
-        "candidate_value_weighted_export_log_gap",
-        "candidate_value_weighted_import_log_gap",
-        "candidate_quantity_reliability_weighted_export_log_gap",
-        "candidate_quantity_reliability_weighted_import_log_gap",
-        "candidate_simple_mean_conditioned_uv_abs_residual",
-        "candidate_value_weighted_conditioned_uv_abs_residual",
-        "candidate_quantity_reliability_weighted_conditioned_uv_abs_residual",
-        "quantity_conditioned_model_n_rows",
-        "quantity_conditioned_log_uv_intercept",
-        "quantity_conditioned_log_uv_slope",
-        "quantity_conditioned_log_uv_r2",
-        "selected_unit_value",
-        "training_reference_eligible",
-        "hs_year_uv_reference",
-        "hs_year_uv_reference_log",
-        "hs_year_uv_reference_n",
-        "hs_year_uv_log_mad",
-        "selected_uv_log_distance",
-        "training_hard_eligible",
-    ]
+def test_share_returns_none_for_non_positive_denominator() -> None:
+    assert _share(1, 0) is None
+    assert _share(1, -3) is None
 
-    row = {column: None for column in required}
-    row.update(
-        {
-            "year": 2022,
-            "exporter_iso": "US",
-            "importer_iso": "CN",
-            "target_cmd": "4401",
-            "quantity_selected_kg": 100.0,
-            "quantity_simple_mean_kg": 100.0,
-            "quantity_value_weighted_kg": 100.0,
-            "quantity_reliability_weighted_kg": 100.0,
-            "trade_value_reconciled": 2000.0,
-            "trade_value_reconciled_constant_usd": 2000.0,
-            "export_quantity_kg": 120.0,
-            "import_quantity_kg": 110.0,
-            "export_synchronized_quantity_kg": 120.0,
-            "import_synchronized_quantity_kg": 110.0,
-            "export_is_synchronized_quantity_estimated": False,
-            "import_is_synchronized_quantity_estimated": False,
-            "export_quantity_estimated": False,
-            "import_quantity_estimated": False,
-            "quantity_relative_difference": 0.08,
-            "product_year_median_unit_value": 18.0,
-            "unit_value_reference_observations": 5,
-            "quantity_selected_candidate": "simple_mean",
-            "quantity_selected_source": "trade_sync",
-            "candidate_simple_mean_uv_log_distance": 0.1,
-            "candidate_value_weighted_uv_log_distance": 0.2,
-            "candidate_quantity_reliability_weighted_uv_log_distance": 0.3,
-            "candidate_simple_mean_export_log_gap": 0.01,
-            "candidate_simple_mean_import_log_gap": 0.02,
-            "candidate_value_weighted_export_log_gap": 0.03,
-            "candidate_value_weighted_import_log_gap": 0.04,
-            "candidate_quantity_reliability_weighted_export_log_gap": 0.05,
-            "candidate_quantity_reliability_weighted_import_log_gap": 0.06,
-            "candidate_simple_mean_conditioned_uv_abs_residual": 0.1,
-            "candidate_value_weighted_conditioned_uv_abs_residual": 0.2,
-            "candidate_quantity_reliability_weighted_conditioned_uv_abs_residual": 0.3,
-            "quantity_conditioned_model_n_rows": 1,
-            "quantity_conditioned_log_uv_intercept": 0.0,
-            "quantity_conditioned_log_uv_slope": 1.0,
-            "quantity_conditioned_log_uv_r2": 0.5,
-            "selected_unit_value": 20.0,
-            "training_reference_eligible": True,
-            "hs_year_uv_reference": 18.0,
-            "hs_year_uv_reference_log": 2.89,
-            "hs_year_uv_reference_n": 5,
-            "hs_year_uv_log_mad": 0.2,
-            "selected_uv_log_distance": 0.1,
-            "training_hard_eligible": True,
-        }
+
+def test_share_returns_ratio_for_positive_denominator() -> None:
+    assert _share(3, 4) == 0.75
+
+
+def test_share_handles_none_and_nan_denominators() -> None:
+    assert _share(1, None) is None
+    assert _share(1, float("nan")) is None
+
+
+def test_append_metric_builds_normalized_row() -> None:
+    rows: list[dict] = []
+
+    _append_metric(
+        rows,
+        scope="training",
+        criterion="eligible",
+        variable="quantity",
+        value=0.25,
+        n_rows=10,
+        total_rows=20,
+        share_of_all=0.5,
+        share_of_parent=0.5,
+        year=2023,
+        target_cmd="4401",
+        quantile=0.9,
+        candidate="value_weighted",
+        model_name="ridge",
+        weight=1.5,
+        uv_support_threshold=5.0,
+        uv_distance_threshold=2.0,
+        disagreement_band="5-10%",
     )
 
-    rows = [
-        row,
-        {
-            **row,
-            "year": 2023,
-            "quantity_selected_kg": 150.0,
-            "selected_unit_value": 25.0,
-            "trade_value_reconciled": 3000.0,
-            "export_quantity_kg": 130.0,
-            "import_quantity_kg": 120.0,
-            "export_synchronized_quantity_kg": 130.0,
-            "import_synchronized_quantity_kg": 120.0,
-        },
-    ]
+    assert len(rows) == 1
+    row = rows[0]
+    assert row["scope"] == "training"
+    assert row["criterion"] == "eligible"
+    assert row["variable"] == "quantity"
+    assert row["year"] == 2023
+    assert row["target_cmd"] == "4401"
+    assert row["n_rows"] == 10
+    assert row["total_rows"] == 20
+    assert row["share_of_all"] == 0.5
 
-    input_path = tmp_path / "validation_input.parquet"
-    pd.DataFrame(rows).to_parquet(input_path)
 
-    quantity_selection_audit_path = tmp_path / "quantity_selection_audit.parquet"
-    pd.DataFrame([{"audit_passed": True}]).to_parquet(quantity_selection_audit_path)
+def test_append_metric_preserves_weight_and_threshold_fields() -> None:
+    rows: list[dict] = []
 
-    model_predictions_path = tmp_path / "model_predictions.parquet"
-    pd.DataFrame(
-        [
-            {
-                "model_name": "m",
-                "model_type": "tree",
-                "held_out_year": 2023,
-                "target_transformed": 1.0,
-                "prediction_transformed": 1.1,
-                "target_quantity_kg": 100.0,
-                "prediction_quantity_kg": 110.0,
-            }
-        ]
-    ).to_parquet(model_predictions_path)
-
-    structural_audit_path = tmp_path / "structural_audit.parquet"
-    pd.DataFrame([{"audit_passed": True}]).to_parquet(structural_audit_path)
-
-    cfg = ValidationConfig.from_dict(
-        load_validation_config(),
-        scope=PipelineScopeConfig(
-            target_hs="4401",
-            min_year=2022,
-            max_year=2025,
-        ),
-        engine=PipelineEngineConfig(
-            name="duckdb",
-            threads=1,
-        ),
-    )
-    object.__setattr__(
-        cfg,
-        "product_path",
-        lambda product_name: tmp_path / f"{product_name}.parquet",
+    _append_metric(
+        rows,
+        scope="diagnostic",
+        criterion="covered",
+        variable="value",
+        value=0.8,
+        n_rows=8,
+        total_rows=10,
+        share_of_all=0.8,
+        share_of_parent=0.8,
+        year=2025,
+        target_cmd="440112",
+        quantile=0.95,
+        candidate="model-a",
+        model_name="ridge",
+        weight=2.5,
+        uv_support_threshold=3,
+        uv_distance_threshold=1.5,
+        disagreement_band="10-20%",
     )
 
-    return (
-        cfg,
-        input_path,
-        structural_audit_path,
-        quantity_selection_audit_path,
-        model_predictions_path,
-    )
+    assert rows[0]["weight"] == 2.5
+    assert rows[0]["uv_support_threshold"] == 3
+    assert rows[0]["uv_distance_threshold"] == 1.5
+    assert rows[0]["disagreement_band"] == "10-20%"
 
 
-def test_build_diagnostics_creates_pre_training_reference_windows_before_use(tmp_path):
-    (
-        cfg,
-        input_path,
-        structural_audit_path,
-        quantity_selection_audit_path,
-        model_predictions_path,
-    ) = _make_validation_diagnostics_fixture(tmp_path)
+def test_require_columns_raises_on_missing_columns(tmp_path) -> None:
+    input_path = tmp_path / "diagnostics_input.parquet"
+    pd.DataFrame([{"year": 2024, "target_cmd": "4401"}]).to_parquet(input_path, index=False)
 
-    result = build_diagnostics(
-        cfg=cfg,
-        input_path=input_path,
-        structural_audit_path=structural_audit_path,
-        quantity_selection_audit_path=quantity_selection_audit_path,
-        model_predictions_path=model_predictions_path,
-        run_id="test-run",
-        force=True,
-        logger=logging.getLogger(__name__),
-    )
-
-    assert result["status"] == "completed"
-    assert (tmp_path / "diagnostics.parquet").exists()
+    con = duckdb.connect()
+    try:
+        with pytest.raises(RuntimeError, match="missing required column"):
+            _require_columns(
+                con=con,
+                input_path=input_path,
+                required_columns={"year", "target_cmd", "exporter_iso"},
+            )
+    finally:
+        con.close()

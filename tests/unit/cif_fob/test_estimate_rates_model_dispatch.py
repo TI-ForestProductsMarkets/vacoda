@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import pandas as pd
 import pytest
 
-import vacoda.cif_fob.estimate_rates as estimate_rates
+import vacoda.steps.cif_fob.estimate_rates as estimate_rates
 
 
 @pytest.mark.parametrize(

@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pandas as pd
 
-from vacoda.quantity.reconciliation_evidence import (
+from vacoda.steps.quantity.reconciliation_evidence import (
     build_quantity_reconciliation_evidence,
 )
 from vacoda.utils.logger import get_logger
@@ -22,6 +22,9 @@ class DummyQuantityConfig:
 
     def product_path(self, product_name: str):
         return self._output_dir / f"{product_name}.parquet"
+
+    def output_dir(self):
+        return self._output_dir
 
 
 def test_build_quantity_reconciliation_evidence_converts_grams_to_kg(tmp_path):

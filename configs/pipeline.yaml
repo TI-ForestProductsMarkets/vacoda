@@ -39,7 +39,7 @@ scope:
 
 engine:
   name: "duckdb"
-  threads: 50
+  threads: 32
 
 steps:
   ingestion:
@@ -93,7 +93,7 @@ steps:
     required_ready_flag: "ready_for_release"
 
   release:
-    enabled: false
+    enabled: true
     config: "configs/steps/release.yaml"
     expected_status:
       - "completed"

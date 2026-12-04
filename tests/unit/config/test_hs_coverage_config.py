@@ -1,114 +1,57 @@
-# tests/hs_coverage/test_hs_coverage_config.py
-
 import pytest
 
-from vacoda.config.hs_coverage import (
-    get_coverage_product_columns,
-    get_coverage_product_dependency,
-    get_coverage_product_filename,
-    is_coverage_product_enabled,
-)
+from vacoda.config.pipeline import PipelineEngineConfig, PipelineScopeConfig
+from vacoda.config.steps.hs_sync import HsSyncConfig, load_hs_sync_config
 
 
-def make_cfg():
-    return {
-        "coverage": {
-            "products": {
-                "year_hs_counts": {
-                    "enabled": True,
-                    "filename": "year_hs_counts_long",
-                    "columns": {
-                        "year": "RefYear",
-                        "hs": "ClassificationCode",
-                    },
-                },
-                "hs_system_overall_summary": {
-                    "enabled": True,
-                    "depends_on": "year_hs_counts",
-                    "filename": "hs_system_overall_summary",
-                },
-            }
-        }
-    }
+@pytest.fixture
+def scope() -> PipelineScopeConfig:
+    return PipelineScopeConfig(target_hs="H5", min_year=2017, max_year=2025)
 
 
-def test_get_coverage_product_filename():
-    cfg = make_cfg()
-
-    filename = get_coverage_product_filename("year_hs_counts", cfg)
-
-    assert filename == "year_hs_counts_long"
+@pytest.fixture
+def engine() -> PipelineEngineConfig:
+    return PipelineEngineConfig(name="duckdb", threads=8)
 
 
-def test_get_coverage_product_filename_raises_if_missing():
-    cfg = {
-        "coverage": {
-            "products": {
-                "broken_product": {
-                    "enabled": True,
-                }
-            }
-        }
-    }
+def test_coverage_product_filename_and_dependency(
+    scope: PipelineScopeConfig,
+    engine: PipelineEngineConfig,
+) -> None:
+    cfg = HsSyncConfig.from_yaml(scope=scope, engine=engine)
 
-    with pytest.raises(KeyError, match="Missing required 'filename'"):
-        get_coverage_product_filename("broken_product", cfg)
+    assert cfg.product_filename("year_hs_counts") == "source_year_hs_counts"
+    assert cfg.product_dependency("hs_system_overall_summary") == "year_hs_counts"
 
 
-def test_get_coverage_product_columns_required_keys():
-    cfg = make_cfg()
+def test_coverage_product_enabled_and_write_flags(
+    scope: PipelineScopeConfig,
+    engine: PipelineEngineConfig,
+) -> None:
+    cfg = HsSyncConfig.from_yaml(scope=scope, engine=engine)
 
-    columns = get_coverage_product_columns(
-        "year_hs_counts",
-        cfg,
-        required=("year", "hs"),
-    )
-
-    assert columns["year"] == "RefYear"
-    assert columns["hs"] == "ClassificationCode"
-
-
-def test_get_coverage_product_columns_raises_for_missing_required_key():
-    cfg = {
-        "coverage": {
-            "products": {
-                "year_hs_counts": {
-                    "enabled": True,
-                    "filename": "year_hs_counts_long",
-                    "columns": {
-                        "year": "RefYear",
-                    },
-                }
-            }
-        }
-    }
-
-    with pytest.raises(KeyError, match="Missing required column"):
-        get_coverage_product_columns(
-            "year_hs_counts",
-            cfg,
-            required=("year", "hs"),
-        )
+    assert cfg.is_product_enabled("year_hs_counts") is True
+    assert cfg.product_write_enabled("year_hs_count_pivot") is False
+    assert cfg.is_product_enabled("unknown_product") is False
+    assert cfg.is_product_enabled("unknown_product", default=True) is True
 
 
-def test_get_coverage_product_dependency():
-    cfg = make_cfg()
+def test_coverage_product_filename_raises_for_unknown_name(
+    scope: PipelineScopeConfig,
+    engine: PipelineEngineConfig,
+) -> None:
+    cfg = HsSyncConfig.from_yaml(scope=scope, engine=engine)
 
-    dependency = get_coverage_product_dependency(
-        "hs_system_overall_summary",
-        cfg,
-    )
-
-    assert dependency == "year_hs_counts"
+    with pytest.raises(KeyError, match="Unknown coverage product"):
+        cfg.product_filename("does_not_exist")
 
 
-def test_is_coverage_product_enabled():
-    cfg = make_cfg()
+def test_coverage_product_missing_filename_is_rejected(
+    scope: PipelineScopeConfig,
+    engine: PipelineEngineConfig,
+) -> None:
+    raw = load_hs_sync_config()
+    raw["coverage"]["products"]["year_hs_counts"].pop("filename", None)
 
-    assert is_coverage_product_enabled("year_hs_counts", cfg) is True
-    assert is_coverage_product_enabled("unknown_product", cfg) is False
-    assert is_coverage_product_enabled(
-        "unknown_product",
-        cfg,
-        default=True,
-    ) is True
+    with pytest.raises(TypeError, match="filename"):
+        HsSyncConfig.from_dict(raw, scope=scope, engine=engine)

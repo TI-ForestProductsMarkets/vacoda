@@ -1,6 +1,11 @@
 import pandas as pd
 import pytest
 
+vacoda_dataset_schema = pytest.importorskip(
+    "vacoda.dataset.schema",
+    reason="Deprecated vacoda.dataset.schema module removed",
+)
+
 from vacoda.dataset.schema import (
     standardize_dataset_schema,
     validate_raw_schema,

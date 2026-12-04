@@ -3,6 +3,12 @@
 from pathlib import Path
 
 import pandas as pd
+import pytest
+
+pytest.importorskip(
+    "vacoda.hs_coverage",
+    reason="Deprecated vacoda.hs_coverage module removed",
+)
 
 from vacoda.hs_coverage import workflow
 

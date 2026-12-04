@@ -29,8 +29,9 @@ class _Cfg:
             training_features=_Flag(True),
             training_evidence_audit=_Flag(True),
             estimated_rates=_Flag(True),
-            diagnostics=_Flag(False),
-            corrected_trade=_Flag(False),
+            imputed_trade=_Flag(True),
+            diagnostics=_Flag(True),
+            corrected_trade=_Flag(True),
         )
 
         self.artifacts = SimpleNamespace(
@@ -132,6 +133,42 @@ def test_workflow_passes_training_evidence_audit_to_report_writer(
             "status": "completed",
             "estimated_rates_path": _touch(cfg.product_path("estimated_rates")),
             "primary_estimation_run": "hist_gradient_boosting__model_5_full_history",
+            "maximum_factor": 1.5,
+        },
+    )
+
+    monkeypatch.setattr(
+        workflow,
+        "apply_cif_fob_weights",
+        lambda **kwargs: {
+            "status": "completed",
+            "corrected_trade_path": _touch(cfg.product_path("corrected_trade")),
+            "audit_path": _touch(cfg.product_path("corrected_trade") .with_name("corrected_trade_audit.parquet")),
+            "ready_for_trade_sync": True,
+        },
+    )
+
+    monkeypatch.setattr(
+        workflow,
+        "impute_cif_fob_factors",
+        lambda **kwargs: {
+            "status": "completed",
+            "imputed_trade_path": _touch(cfg.product_path("imputed_trade")),
+        },
+    )
+
+    monkeypatch.setattr(
+        workflow,
+        "write_primary_holdout_diagnostics",
+        lambda **kwargs: {
+            "status": "completed",
+            "diagnostics_path": _touch(cfg.product_path("diagnostics")),
+            "n_rows": 1,
+            "year_min": 2024,
+            "year_max": 2024,
+            "median_ape": 0.1,
+            "mean_ape": 0.1,
+            "p90_ape": 0.2,
         },
     )
 
