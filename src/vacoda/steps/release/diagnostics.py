@@ -16,7 +16,7 @@ from vacoda.pipeline.checkpoint import (
     validate_local_checkpoint,
     write_local_checkpoint,
 )
-from vacoda.steps.release.release_data import PUBLIC_COLUMN_NAMES
+from vacoda.steps.release.build_release import PUBLIC_COLUMN_NAMES
 
 # Sidecars are intentionally separate from the original overall/year table so
 # existing report consumers remain compatible. 
@@ -230,23 +230,14 @@ def _build_exploration_sidecars(
 
     # 4. Distribution quantiles across published observations.
     measures = (
-        # Quantity
         "quantity_reconciled_kg",
         "model_prediction_quantity_kg",
-        "quantity_lower_kg",
-        "quantity_upper_kg",
-
-        # Value
+        "quantity_deviation_score",
         "trade_value_reconciled_constant_usd",
         "model_prediction_value",
-        "value_lower_constant_usd",
-        "value_upper_constant_usd",
-
-        # Unit-value diagnostics
+        "value_deviation_score",
         "trade_sync_uv_usd_per_kg",
         "model_uv_usd_per_kg",
-
-        # Model discrepancy
         "quantity_abs_log_residual",
     )
 
@@ -264,7 +255,11 @@ def _build_exploration_sidecars(
     distribution_queries = []
     for measure in measures:
         value = f"TRY_CAST({measure} AS DOUBLE)"
-        comparison = ">=" if measure == "quantity_abs_log_residual" else ">"
+        comparison = ">=" if measure in {
+            "quantity_abs_log_residual",
+            "quantity_deviation_score",
+            "value_deviation_score",
+        } else ">"
         condition = f"{value} {comparison} 0 AND isfinite({value})"
         distribution_queries.append(f"""
             SELECT
@@ -403,10 +398,8 @@ def _build_sidecars(
         ),
 
         "validation_plausibility": (
-            "quantity_lower_kg",
-            "quantity_upper_kg",
-            "value_lower_constant_usd",
-            "value_upper_constant_usd",
+            "quantity_deviation_score",
+            "value_deviation_score",
         ),
 
         "release_enriched": (
@@ -414,10 +407,8 @@ def _build_sidecars(
             "model_prediction_quantity_kg",
             "trade_value_reconciled_constant_usd",
             "model_prediction_value",
-            "quantity_lower_kg",
-            "quantity_upper_kg",
-            "value_lower_constant_usd",
-            "value_upper_constant_usd",
+            "quantity_deviation_score",
+            "value_deviation_score",
         ),
     }
 
@@ -437,7 +428,12 @@ def _build_sidecars(
             if field not in columns:
                 continue
             check = f"TRY_CAST({field} AS DOUBLE)"
-            usable = f"({check} > 0 AND isfinite({check}))"
+            comparison = ">=" if field in {
+                "quantity_deviation_score",
+                "value_deviation_score",
+            } else ">"
+            usable = f"({check} {comparison} 0 AND isfinite({check}))"
+
             selects.append(f"""
                 SELECT '{stage}' AS stage, '{field}' AS field,
                        COUNT(*) AS total_rows,
@@ -460,7 +456,6 @@ def _build_sidecars(
         "target_cmd",
         "year",
         "validation_model_type",
-        "model_prediction_available",
         "hs6_seen",
         "hs4_seen",
     }
@@ -549,23 +544,14 @@ def _build_sidecars(
 
     # 5. Compact long-form quantiles for plots; positive finite values only.
     distribution_fields = (
-        # Quantity
         "quantity_reconciled_kg",
         "model_prediction_quantity_kg",
-        "quantity_lower_kg",
-        "quantity_upper_kg",
-
-        # Value
+        "quantity_deviation_score",
         "trade_value_reconciled_constant_usd",
         "model_prediction_value",
-        "value_lower_constant_usd",
-        "value_upper_constant_usd",
-
-        # Unit values
+        "value_deviation_score",
         "trade_sync_uv_usd_per_kg",
         "model_uv_usd_per_kg",
-
-        # Residuals
         "quantity_abs_log_residual",
     )
 
@@ -587,7 +573,11 @@ def _build_sidecars(
                    quantile_cont({value}, 0.95) AS p95,
                    MAX({value}) AS maximum
             FROM enriched_release
-            WHERE {value} {">=" if field == "quantity_abs_log_residual" else ">"} 0
+            WHERE {value} {">=" if field in {
+                "quantity_abs_log_residual",
+                "quantity_deviation_score",
+                "value_deviation_score",
+            } else ">"} 0
                 AND isfinite({value})
             GROUP BY GROUPING SETS ((year), ())
         """)
@@ -616,7 +606,6 @@ def build_release_diagnostics(
     enriched_path: Path,
     audit_path: Path,
     run_id: str,
-    release_id: str,
     checkpoint_dir: Path,
     logger,
     source_paths: Mapping[str, Path] | None = None,
@@ -633,7 +622,7 @@ def build_release_diagnostics(
     standard_path = Path(standard_path)
     enriched_path = Path(enriched_path)
     audit_path = Path(audit_path)
-    output_path = cfg.product_path("diagnostics", release_id=release_id)
+    output_path = cfg.product_path("diagnostics", release_id=run_id)
     sidecar_paths = _sidecar_paths(output_path)
     source_paths = {k: Path(v) for k, v in (source_paths or {}).items()}
 
@@ -645,7 +634,7 @@ def build_release_diagnostics(
     config_fp = semantic_config_fingerprint(
         config={
             "quantity_column": quantity_col,
-            "release_id": release_id,
+            "release_id": run_id,
             "scope": cfg.scope,
             "code_fingerprint": file_fingerprint( Path(__file__), hash_file=True, ),
         }
@@ -657,9 +646,9 @@ def build_release_diagnostics(
         "sources": {name: file_fingerprint(path) for name, path in sorted(source_paths.items())},
     }
 
-    expected_standard = cfg.product_path("release", release_id=release_id)
-    expected_enriched = cfg.enriched_path(release_id=release_id)
-    expected_audit = cfg.product_path("release_audit", release_id=release_id)
+    expected_standard = cfg.product_path("release", release_id=run_id)
+    expected_enriched = cfg.enriched_path(release_id=run_id)
+    expected_audit = cfg.product_path("release_audit", release_id=run_id)
 
     # Check that the provided paths match the expected release identity.
     if (standard_path != expected_standard
@@ -691,7 +680,7 @@ def build_release_diagnostics(
         return {
             "status": "reused",
             "run_id": run_id,
-            "release_id": release_id,
+            "release_id": run_id,
             "output_path": output_path,
             "diagnostics_path": output_path,
             **{
@@ -719,13 +708,12 @@ def build_release_diagnostics(
 
         # Only read the published artifacts; 
         audit_row = con.execute(f"""
-            SELECT run_id, release_id, audit_passed
+            SELECT run_id, audit_passed
             FROM read_parquet({audit_sql})
         """).fetchall()
         if (
             len(audit_row) != 1
-            or audit_row[0][1] != release_id
-            or audit_row[0][2] is not True
+            or audit_row[0][1] is not True
         ):
             raise RuntimeError("Release audit identity/status does not match.")
         con.execute(
@@ -766,33 +754,15 @@ def build_release_diagnostics(
                     COUNT(quantity_reconciled_kg) AS observed_quantity_rows,
                     COUNT(model_prediction_quantity_kg) AS predicted_quantity_rows,
 
-                    COUNT(*) FILTER (
-                        WHERE quantity_plausibility_status = 'plausible'
-                    ) AS quantity_plausible_rows,
-
-                    COUNT(*) FILTER (
-                        WHERE quantity_plausibility_status = 'not-plausible'
-                    ) AS quantity_not_plausible_rows,
-
-                    COUNT(*) FILTER (
-                        WHERE quantity_plausibility_status = 'not_assessed'
-                    ) AS quantity_not_assessed_rows,
+                    COUNT(quantity_deviation_score) AS quantity_scored_rows,
+                    AVG(quantity_deviation_score) AS mean_quantity_deviation_score,
 
                     -- Value
                     COUNT(trade_value_reconciled_constant_usd) AS observed_value_rows,
                     COUNT(model_prediction_value) AS predicted_value_rows,
 
-                    COUNT(*) FILTER (
-                        WHERE value_plausibility_status = 'plausible'
-                    ) AS value_plausible_rows,
-
-                    COUNT(*) FILTER (
-                        WHERE value_plausibility_status = 'not-plausible'
-                    ) AS value_not_plausible_rows,
-
-                    COUNT(*) FILTER (
-                        WHERE value_plausibility_status = 'not_assessed'
-                    ) AS value_not_assessed_rows
+                    COUNT(value_deviation_score) AS value_scored_rows,
+                    AVG(value_deviation_score) AS mean_value_deviation_score
 
                 FROM standard_release
                 GROUP BY GROUPING SETS ((year), ())
@@ -936,7 +906,7 @@ def build_release_diagnostics(
         return {
             "status": "completed",
             "run_id": run_id,
-            "release_id": release_id,
+            "release_id": run_id,
             "output_path": output_path,
             "diagnostics_path": output_path,
             "journey_path": sidecar_paths["journey"],
@@ -953,7 +923,6 @@ def build_release_diagnostics(
             "n_observed_value_rows": int(n_observed_value),
             "n_predicted_value_rows": int(n_predicted_value),
             "n_rows": int(n_standard),
-            "fallback_path": sidecar_paths["fallback"],
             "duration_seconds": perf_counter() - start,
         }
     finally:

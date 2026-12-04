@@ -23,11 +23,12 @@ from vacoda.utils.display import get_symbols
 from vacoda.utils.runtime import run_step, separator, timed_workflow
 
 from vacoda.steps.release.prepare_input import prepare_release_input
-from vacoda.steps.release.release_data import build_release_candidates
+from vacoda.steps.release.build_release import build_release_candidates
 from vacoda.steps.release.audit_release import audit_release_candidates
 from vacoda.steps.release.publish import publish_release_datasets
 from vacoda.steps.release.diagnostics import build_release_diagnostics
 from vacoda.steps.release.reporting import build_release_report
+from vacoda.steps.release.prepare_input import resolve_validation_inputs # temporary Validation → Release artifact-path resolver
 
 
 REQUIRED_PRODUCTS = (
@@ -55,7 +56,6 @@ def run_release_workflow(
     validation_cfg: ValidationConfig,
     source_paths: dict[str, Path], 
     run_id: str,
-    release_id: str,
     logger,
     force: bool = False,
 ) -> dict[str, Any]:
@@ -65,8 +65,6 @@ def run_release_workflow(
     Standalone callers may omit prepared_input_path; to resolve inference
     independently, supply training_definition if inference_input_path is absent.
 
-    release_id identifies an immutable configuration-specific publication
-    directory; the master pipeline must choose and supply that identity.
     """
     enabled_products = cfg.enabled_products()
     quantity_col = str(validation_cfg.model.target.column)
@@ -81,16 +79,16 @@ def run_release_workflow(
     )
 
     # Resolve and validate identity without creating a published directory.
-    standard_path = cfg.product_path("release", release_id=release_id)
-    enriched_path = cfg.enriched_path(release_id=release_id)
-    staging_dir = cfg.output_dir() / ".staging" / release_id
+    standard_path = cfg.product_path("release", release_id=run_id)
+    enriched_path = cfg.enriched_path(release_id=run_id)
+    staging_dir = cfg.output_dir() / ".staging" / run_id
     checkpoint_dir = standard_path.parent / "checkpoints"
-    
+    validation_paths = resolve_validation_inputs(validation_cfg)
     workflow_start = perf_counter()
 
     with timed_workflow(logger, "Release"):
         logger.info("Run ID: %s", run_id)
-        logger.info("Release identity: %s", release_id)
+        logger.info("Release identity: %s", run_id)
         logger.info("Target HS: %s", cfg.scope.target_hs)
         logger.info("Year range: %s-%s", cfg.scope.min_year, cfg.scope.max_year)
         logger.info("Staging directory: %s", staging_dir)
@@ -112,6 +110,8 @@ def run_release_workflow(
             runner=lambda: prepare_release_input(
                 cfg=cfg,
                 validation_cfg=validation_cfg,
+                prepared_input_path=validation_paths["prepared"],
+                inference_input_path=validation_paths["inference"],
                 run_id=run_id,
                 checkpoint_dir=checkpoint_dir,
                 logger=logger,
@@ -145,6 +145,7 @@ def run_release_workflow(
                 quantity_col=quantity_col,
                 prepared_input_path=prepared_path,
                 inference_input_path=inference_path,
+                plausibility_input_path=validation_paths["plausibility"],
                 staging_dir=staging_dir,
                 run_id=run_id,
                 checkpoint_dir=checkpoint_dir,
@@ -181,7 +182,6 @@ def run_release_workflow(
                 candidate_standard_path=candidate_standard_path,
                 candidate_enriched_path=candidate_enriched_path,
                 run_id=run_id,
-                release_id=release_id,
                 logger=logger,
             ),
         )
@@ -210,7 +210,6 @@ def run_release_workflow(
                 standard_path=standard_path,
                 enriched_path=enriched_path,
                 run_id=run_id,
-                release_id=release_id,
                 checkpoint_dir=checkpoint_dir,
                 force=force,
                 logger=logger,
@@ -244,7 +243,6 @@ def run_release_workflow(
                 enriched_path=published_enriched_path,
                 audit_path=audit_path,
                 run_id=run_id,
-                release_id=release_id,
                 source_paths={
                     **source_paths,
                     "validation_prepared": prepared_path,
@@ -278,7 +276,6 @@ def run_release_workflow(
                 audit_path=audit_path,
                 diagnostics_path=diagnostics_path,
                 run_id=run_id,
-                release_id=release_id,
                 force=force,
                 logger=logger,
             ),
@@ -320,7 +317,7 @@ def run_release_workflow(
     return {
         "status": "completed",
         "run_id": run_id,
-        "release_id": release_id,
+        "release_id": run_id,
         "release_completed": release_completed,
         "output_path": published_standard_path,
         "standard_path": published_standard_path,

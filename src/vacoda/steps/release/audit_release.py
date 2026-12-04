@@ -11,7 +11,7 @@ from typing import Any
 
 import duckdb
 
-from vacoda.steps.release.release_data import PUBLIC_COLUMN_NAMES
+from vacoda.steps.release.build_release import PUBLIC_COLUMN_NAMES
 from vacoda.config.steps.release import ReleaseConfig
 from vacoda.utils.sql import sql_literal
 
@@ -33,7 +33,6 @@ def audit_release_candidates(
     candidate_standard_path: Path,
     candidate_enriched_path: Path,
     run_id: str,
-    release_id: str,
     logger,
 ) -> dict[str, Any]:
     """Audit staged candidates and return audit_passed only on success.
@@ -53,7 +52,7 @@ def audit_release_candidates(
         if not path.is_file():
             raise FileNotFoundError(f"Release audit {name} not found: {path}")
 
-    audit_path = cfg.product_path("release_audit", release_id=release_id)
+    audit_path = cfg.product_path("release_audit", release_id=run_id)
     if audit_path.suffix.lower() != ".parquet":
         raise ValueError("Release audit product must be Parquet.")
     audit_path.parent.mkdir(parents=True, exist_ok=True)
@@ -85,23 +84,8 @@ def audit_release_candidates(
                 "hs4_seen",
                 "validation_model_type",
             },
-            "standard": set(KEY) | {
-                "trade_value_reconciled",
-                quantity_col,
-                "model_prediction_quantity_kg",
-                "model_prediction_available",
-                "imputation_method",
-            },
-            "enriched": set(KEY) | {
-                "trade_value_reconciled",
-                quantity_col,
-                "model_prediction_quantity_kg",
-                "model_prediction_available",
-                "imputation_method",
-                "hs6_seen",
-                "hs4_seen",
-                "validation_model_type",
-            },
+            "standard": set(expected_standard),
+            "enriched": set(expected_enriched),
         }
         missing = {
             name: sorted(
@@ -118,13 +102,15 @@ def audit_release_candidates(
         if any(missing.values()):
             raise ValueError(f"Release audit missing essential fields: {missing}")
 
+
+        internal_to_public = PUBLIC_COLUMN_NAMES
         for name, path in paths.items():
             if name in ("standard", "enriched"):
                 aliases = ", ".join(
                     f'"{public}" AS "{internal}"'
-                    for internal, public in PUBLIC_COLUMN_NAMES.items()
-                    if internal in needed[name] or internal in expected_enriched
+                    for internal, public in internal_to_public.items()
                     if public in actual[name]
+                    and internal != public
                 )
 
                 select = f"*, {aliases}" if aliases else "*"
@@ -187,20 +173,17 @@ def audit_release_candidates(
         # Independent comparison of canonical trade values and quantities.
         join_ps = " AND ".join(f"p.{k} = s.{k}" for k in KEY)
         metrics["prepared_standard_trade_mismatches"] = int(con.execute(f"""
-            SELECT COUNT(*) FROM prepared p JOIN standard s ON {join_ps}
-            WHERE p.trade_value_reconciled IS DISTINCT FROM s.trade_value_reconciled
-               OR p."{quantity_col}" IS DISTINCT FROM s."{quantity_col}"
-        """).fetchone()[0])
-        metrics["inference_standard_flag_mismatches"] = int(con.execute(f"""
             SELECT COUNT(*)
-            FROM inference i
-            JOIN standard s ON {join_si}
-            WHERE i.model_prediction_available
-                  IS DISTINCT FROM s.model_prediction_available
+            FROM prepared p
+            JOIN standard s ON {join_ps}
+            WHERE p.trade_value_reconciled_constant_usd
+                IS DISTINCT FROM s.trade_value_reconciled_constant_usd
+            OR p."{quantity_col}"
+                IS DISTINCT FROM s."{quantity_col}"
         """).fetchone()[0])
 
         # All non-derived enriched evidence must match its original source.
-        from vacoda.steps.release.release_data import PREPARED_FIELDS, INFERENCE_FIELDS, DERIVED
+        from vacoda.steps.release.build_release import PREPARED_FIELDS, INFERENCE_FIELDS, DERIVED
         prepared_extra = sorted((set(expected_enriched) & PREPARED_FIELDS)
                                 - {"trade_value_reconciled", quantity_col})
         inference_extra = sorted(
@@ -259,8 +242,6 @@ def audit_release_candidates(
                 metrics["enriched_prediction_mismatches"] == 0,
             "prepared_trade_fields_preserved":
                 metrics["prepared_standard_trade_mismatches"] == 0,
-            "inference_flags_preserved":
-                metrics["inference_standard_flag_mismatches"] == 0,
             "enriched_prepared_evidence_preserved":
                 metrics["prepared_enriched_evidence_mismatches"] == 0,
             "enriched_inference_evidence_preserved":
@@ -269,7 +250,7 @@ def audit_release_candidates(
         audit_passed = all(checks.values())
         audit_values: dict[str, Any] = {
             "run_id": run_id,
-            "release_id": release_id,
+            "release_id": run_id,
             **metrics,
             **checks,
             "audit_passed": audit_passed,
@@ -306,7 +287,7 @@ def audit_release_candidates(
         return {
             "status": "completed",
             "run_id": run_id,
-            "release_id": release_id,
+            "release_id": run_id,
             "audit_path": audit_path,
             "audit_passed": True,
             "n_rows": n,

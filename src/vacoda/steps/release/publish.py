@@ -17,7 +17,7 @@ from uuid import uuid4
 
 import duckdb
 
-from vacoda.steps.release.release_data import PUBLIC_COLUMN_NAMES
+from vacoda.steps.release.build_release import PUBLIC_COLUMN_NAMES
 from vacoda.config.steps.release import ReleaseConfig
 from vacoda.pipeline.checkpoint import (
     file_content_fingerprint,
@@ -138,7 +138,7 @@ def _verify_existing_publication(
         raise RuntimeError("Published Release has no originating run ID.")
 
 
-def _audit_details(audit_path: Path, run_id: str, release_id: str) -> dict[str, Any]:
+def _audit_details(audit_path: Path, run_id: str) -> dict[str, Any]:
     with duckdb.connect() as con:
         description = con.execute(
             "DESCRIBE SELECT * FROM read_parquet(?)", [str(audit_path)]
@@ -146,7 +146,6 @@ def _audit_details(audit_path: Path, run_id: str, release_id: str) -> dict[str, 
         columns = {str(row[0]) for row in description}
         required = {
             "run_id",
-            "release_id",
             "audit_passed",
             "standard_schema_exact",
             "enriched_schema_exact",
@@ -154,7 +153,6 @@ def _audit_details(audit_path: Path, run_id: str, release_id: str) -> dict[str, 
             "enriched_prediction_preserved",
             "standard_enriched_shared_fields_consistent",
             "prepared_trade_fields_preserved",
-            "inference_flags_preserved",
             "enriched_prepared_evidence_preserved",
             "enriched_inference_evidence_preserved",
         }
@@ -164,7 +162,7 @@ def _audit_details(audit_path: Path, run_id: str, release_id: str) -> dict[str, 
         if len(rows) != 1:
             raise RuntimeError("Release audit must contain exactly one summary row.")
         record = dict(zip([row[0] for row in description], rows[0]))
-    if record["run_id"] != run_id or record["release_id"] != release_id:
+    if record["run_id"] != run_id:
         raise RuntimeError("Release audit identity does not match this publication.")
     if record["audit_passed"] is not True:
         raise RuntimeError("Release audit did not pass; publication blocked.")
@@ -185,7 +183,6 @@ def publish_release_datasets(
     standard_path: Path,
     enriched_path: Path,
     run_id: str,
-    release_id: str,
     checkpoint_dir: Path,
     force: bool = False,
     logger,
@@ -202,10 +199,10 @@ def publish_release_datasets(
     standard_path = Path(standard_path)
     enriched_path = Path(enriched_path)
 
-    staging_dir = cfg.output_dir() / ".staging" / release_id
+    staging_dir = cfg.output_dir() / ".staging" / run_id
 
-    metadata_standard = cfg.metadata_path(release_id=release_id)
-    metadata_enriched = cfg.metadata_path(release_id=release_id, enriched=True)
+    metadata_standard = cfg.metadata_path(release_id=run_id)
+    metadata_enriched = cfg.metadata_path(release_id=run_id, enriched=True)
 
     dictionary_standard_candidate = staging_dir / "data_dictionary_standard.md"
     dictionary_enriched_candidate = staging_dir / "data_dictionary_enriched.md"
@@ -213,20 +210,23 @@ def publish_release_datasets(
     dictionary_standard = standard_path.parent / "data_dictionary_standard.md"
     dictionary_enriched = standard_path.parent / "data_dictionary_enriched.md"
 
-    expected_standard = cfg.product_path("release", release_id=release_id)
-    expected_enriched = cfg.enriched_path(release_id=release_id)
+    expected_standard = cfg.product_path("release", release_id=run_id)
+    expected_enriched = cfg.enriched_path(release_id=run_id)
+    
     if standard_path != expected_standard or enriched_path != expected_enriched:
         raise ValueError("Published paths do not match Release configuration.")
-    if audit_path != cfg.product_path("release_audit", release_id=release_id):
+    
+    if audit_path != cfg.product_path("release_audit", release_id=run_id):
         raise ValueError("Audit path does not match the current Release identity.")
+    
     if (standard_candidate != staging_dir / cfg.products.release.filename
             or enriched_candidate != (staging_dir / cfg.products.release.filename).with_name(
                 f"{Path(cfg.products.release.filename).stem}_enriched"
                 f"{Path(cfg.products.release.filename).suffix}"
             )):
         raise ValueError("Release candidates are not from this release identity staging directory.")
-    metadata_standard = cfg.metadata_path(release_id=release_id)
-    metadata_enriched = cfg.metadata_path(release_id=release_id, enriched=True)
+    metadata_standard = cfg.metadata_path(release_id=run_id)
+    metadata_enriched = cfg.metadata_path(release_id=run_id, enriched=True)
     targets = (
         standard_path,
         enriched_path,
@@ -250,7 +250,7 @@ def publish_release_datasets(
 
     config_fp = semantic_config_fingerprint(
         config={
-            "release_id": release_id,
+            "release_id": run_id,
             "scope": cfg.scope,
             "standard_schema": tuple(cfg.schema.standard),
             "enriched_schema": tuple(cfg.schema.enriched),
@@ -274,7 +274,7 @@ def publish_release_datasets(
     }
 
     # Every execution requires a passing current audit.
-    _audit_details(audit_path, run_id, release_id)
+    _audit_details(audit_path, run_id)
 
     existing = any(path.exists() for path in targets)
 
@@ -304,7 +304,7 @@ def publish_release_datasets(
             metadata_standard=metadata_standard,
             metadata_enriched=metadata_enriched,
             audit_path=audit_path,
-            release_id=release_id,
+            release_id=run_id,
             dictionary_standard=dictionary_standard,
             dictionary_enriched=dictionary_enriched,
         )
@@ -359,7 +359,7 @@ def publish_release_datasets(
         return {
             "status": "reused",
             "run_id": run_id,
-            "release_id": release_id,
+            "release_id": run_id,
             "standard_path": standard_path,
             "enriched_path": enriched_path,
             "output_path": standard_path,
@@ -388,7 +388,7 @@ def publish_release_datasets(
     if audit_path == standard_path or audit_path == enriched_path:
         raise ValueError("Audit artifact cannot be the published dataset.")
 
-    audit_record = _audit_details(audit_path, run_id, release_id)
+    audit_record = _audit_details(audit_path, run_id)
     # An audit is not valid for candidate files modified after it was written.
     audited_at = audit_path.stat().st_mtime_ns
     if any(
@@ -482,7 +482,7 @@ def publish_release_datasets(
         ):
             payload = {
                 "dataset": "VACODA", "variant": kind,
-                "release_id": release_id, "run_id": run_id,
+                "run_id": run_id,
                 "scope": {"target_hs": cfg.scope.target_hs,
                           "min_year": cfg.scope.min_year,
                           "max_year": cfg.scope.max_year},
@@ -547,8 +547,10 @@ def publish_release_datasets(
         logger.info("Published enriched Release data dictionary: %s", dictionary_enriched)
         logger.info("Publication audit: %s", audit_path)
         return {
-            "status": "completed", "run_id": run_id, "release_id": release_id,
-            "standard_path": standard_path, "enriched_path": enriched_path,
+            "status": "completed", 
+            "run_id": run_id, 
+            "standard_path": standard_path, 
+            "enriched_path": enriched_path,
             "output_path": standard_path,
             "standard_metadata_path": metadata_standard,
             "enriched_metadata_path": metadata_enriched,

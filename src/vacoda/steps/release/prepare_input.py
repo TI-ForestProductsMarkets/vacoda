@@ -17,7 +17,30 @@ from vacoda.pipeline.checkpoint import (
     load_checkpoint,
     write_local_checkpoint,
 )
+from vacoda.steps.validation.training_sample import training_definition_name
 
+
+def resolve_validation_inputs(validation_cfg: ValidationConfig) -> dict[str, Path]:
+    """Temporary Validation → Release artifact-path resolver."""
+
+    root = validation_cfg.product_path("prepared_input").parent.parent
+
+    definition = (
+        f"{training_definition_name(cfg=validation_cfg)}__loss_mae"
+    )
+
+    return {
+        "prepared": validation_cfg.product_path("prepared_input"),
+        "inference": (
+            root / "model" / definition / "inference"
+            / validation_cfg.product_path("inference").name
+        ),
+        "plausibility": (
+            root / "diagnostics"
+            / training_definition_name(cfg=validation_cfg)
+            / validation_cfg.product_path("quantity_plausibility").name
+        ),
+    }
 
 def _require_parquet(label: str, path: Path) -> None:
     """Check file presence and Parquet magic bytes without reading all rows."""

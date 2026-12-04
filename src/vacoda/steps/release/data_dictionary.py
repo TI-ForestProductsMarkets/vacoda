@@ -1,6 +1,8 @@
 from pathlib import Path
 from collections import Counter
 
+from matplotlib.pyplot import title
+
 # Internal name: (unit, definition)
 VARIABLES = {
     "year": ("Year", "Calendar year of the bilateral trade observation."),
@@ -79,6 +81,26 @@ VARIABLES = {
         "Algorithm family of the model used for this observation's prediction. "
         "Missing when no prediction was generated."
     ),
+    "quantity_reconciled_kg": (
+        "kg",
+        "Final reconciled bilateral trade quantity.",
+    ),
+    "model_prediction_value": (
+        "Constant USD",
+        "Trade value predicted by the value validation model, expressed in constant USD.",
+    ),
+    "quantity_deviation_score": (
+        "Score",
+        "Calibrated deviation score measuring the quantity prediction residual against its reference distribution.",
+    ),
+    "value_deviation_score": (
+        "Score",
+        "Calibrated deviation score measuring the value prediction residual against its reference distribution.",
+    ),
+    "value_validation_model_name": (
+        "Text",
+        "Name of the model used for value validation.",
+    ),
 }
 
 VARIABLE_GROUPS = {
@@ -95,6 +117,11 @@ VARIABLE_GROUPS = {
             "model_prediction_quantity_kg",
             "model_prediction_available",
             "imputation_method",
+            "quantity_reconciled_kg",
+            "model_prediction_value",
+            "quantity_deviation_score",
+            "value_deviation_score",
+            "value_validation_model_name",
         ],
     ),
 
@@ -282,12 +309,7 @@ def write_data_dictionary(
         "",
     ]
 
-    standard_fields = set(
-        VARIABLE_GROUPS["1. Basic trade information"][1]
-    )
-
-    if set(columns) == standard_fields:
-        # Standard dataset: one table containing its configured variables
+    if title == "VACODA — Standard Data Dictionary":
         lines.extend(make_table(columns))
 
     else:
@@ -299,22 +321,26 @@ def write_data_dictionary(
         ]
 
         missing_from_groups = sorted(set(columns) - set(grouped_columns))
-        extra_in_groups = sorted(set(grouped_columns) - set(columns))
+
         duplicates = sorted(
             name for name, count in Counter(grouped_columns).items()
             if count > 1
         )
 
-        if missing_from_groups or extra_in_groups or duplicates:
+        if missing_from_groups or duplicates:
             raise ValueError(
                 "Enriched dictionary schema mismatch:\n"
                 f"  Missing from groups: {missing_from_groups}\n"
-                f"  Extra in groups: {extra_in_groups}\n"
                 f"  Duplicate group entries: {duplicates}"
             )
 
 
         for heading, (description, fields) in VARIABLE_GROUPS.items():
+            fields = [field for field in fields if field in columns]
+
+            if not fields:
+                continue
+
             lines.extend([
                 f"## {heading}",
                 "",

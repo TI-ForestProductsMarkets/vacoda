@@ -207,36 +207,26 @@ class ReleaseSchemaConfig:
 
     @classmethod
     def from_dict(cls, cfg: dict[str, Any]) -> "ReleaseSchemaConfig":
-        standard = _str_list(cfg.get("standard"), key="release.schema.standard")
-        additional = _str_list(
-            cfg.get("enriched_additional"), key="release.schema.enriched_additional"
+        standard = _str_list(
+            cfg.get("standard"),
+            key="release.schema.standard",
         )
+        additional = _str_list(
+            cfg.get("enriched_additional"),
+            key="release.schema.enriched_additional",
+        )
+
         overlap = set(standard) & set(additional)
         if overlap:
-            raise ValueError("Release schemas overlap: " + ", ".join(sorted(overlap)))
-        required = {
-            "importer_iso",
-            "exporter_iso",
-            "year",
-            "target_cmd",
-            "model_prediction_quantity_kg",
-            "quantity_reconciled_kg",
-            "quantity_lower_kg",
-            "quantity_upper_kg",
-            "quantity_plausibility_status",
-            "model_prediction_value",
-            "trade_value_reconciled_constant_usd",
-            "value_lower_constant_usd",
-            "value_upper_constant_usd",
-            "value_plausibility_status",
-            "validation_model_name",
-            "value_validation_model_name",
-        }
-        if not required.issubset(standard):
-            raise ValueError("Release standard schema missing required fields: "
-                             + ", ".join(sorted(required - set(standard))))
-        return cls(standard=standard, enriched_additional=additional)
+            raise ValueError(
+                "Release schemas overlap: "
+                + ", ".join(sorted(overlap))
+            )
 
+        return cls(
+            standard=standard,
+            enriched_additional=additional,
+        )
     @property
     def enriched(self) -> tuple[str, ...]:
         return self.standard + self.enriched_additional

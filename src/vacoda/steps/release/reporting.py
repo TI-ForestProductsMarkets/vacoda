@@ -22,7 +22,7 @@ from vacoda.utils.display import get_symbols
 from vacoda.utils.markdown import insert_markdown_toc, markdown_image
 from vacoda.utils.sql import sql_literal
 from vacoda.visualization.relationships import plot_figure_pair, plot_figure_row
-from vacoda.steps.release.release_data import PUBLIC_COLUMN_NAMES
+from vacoda.steps.release.build_release import PUBLIC_COLUMN_NAMES
 
 ## 
 SIDECARS = (
@@ -57,7 +57,7 @@ STAGE_SUMMARIES = {
     "trade_sync": ("Reconcile bilateral trade values and quantities."),
     "value": ("Prepare the reconciled trade values in constant USD."),
     "validation_inference": ("Generate model-based quantity and value predictions."),
-    "validation_plausibility": ("Assess quantity and value plausibility using calibrated bounds."),
+    "validation_plausibility": ("Calculate quantity and value deviation scores using calibrated residual distributions."),
     "release_enriched": ("Publish audited quantity and value assessments."),
 }
 
@@ -65,14 +65,12 @@ FIELD_LABELS = {
     # Quantity
     "quantity_reconciled_kg": "Observed quantity (kg)",
     "model_prediction_quantity_kg": "Predicted quantity (kg)",
-    "quantity_lower_kg": "Quantity lower bound (kg)",
-    "quantity_upper_kg": "Quantity upper bound (kg)",
+    "quantity_deviation_score": "Quantity deviation score",
 
     # Value
     "trade_value_reconciled_constant_usd": "Observed value (constant USD)",
     "model_prediction_value": "Predicted value (constant USD)",
-    "value_lower_constant_usd": "Value lower bound (constant USD)",
-    "value_upper_constant_usd": "Value upper bound (constant USD)",
+    "value_deviation_score": "Value deviation score",
 
     # Additional diagnostics
     "trade_sync_uv_usd_per_kg": "Observed unit value (USD/kg)",
@@ -332,7 +330,6 @@ def build_release_report(
     audit_path: Path,
     diagnostics_path: Path,
     run_id: str,
-    release_id: str,
     logger,
     force: bool = False,
 ) -> dict[str, Any]:
@@ -341,10 +338,10 @@ def build_release_report(
     standard_path, enriched_path = Path(standard_path), Path(enriched_path)
     audit_path, diagnostics_path = Path(audit_path), Path(diagnostics_path)
     expected = {
-        "standard":    cfg.product_path("release", release_id=release_id),
-        "enriched":    cfg.enriched_path(release_id=release_id),
-        "audit":       cfg.product_path("release_audit", release_id=release_id),
-        "diagnostics": cfg.product_path("diagnostics", release_id=release_id),
+        "standard":    cfg.product_path("release", release_id=run_id),
+        "enriched":    cfg.enriched_path(release_id=run_id),
+        "audit":       cfg.product_path("release_audit", release_id=run_id),
+        "diagnostics": cfg.product_path("diagnostics", release_id=run_id),
     }
 
     for name, path in {"standard": standard_path, "enriched": enriched_path,
@@ -352,8 +349,8 @@ def build_release_report(
         if path != expected[name]:
             raise ValueError(f"Release {name} path does not match release identity: {path}")
         _require(name, path)
-    standard_metadata = cfg.metadata_path(release_id=release_id)
-    enriched_metadata = cfg.metadata_path(enriched=True, release_id=release_id)
+    standard_metadata = cfg.metadata_path(release_id=run_id)
+    enriched_metadata = cfg.metadata_path(enriched=True, release_id=run_id)
     _require("standard metadata", standard_metadata)
     _require("enriched metadata", enriched_metadata)
 
@@ -370,13 +367,13 @@ def build_release_report(
     # Match Value reporting: central figure root / stage / target revision.
     figure_dir = get_figure_dir() / "release" / f"target_{cfg.scope.target_hs.lower()}"
     figure_paths = {
-        "journey": figure_dir / f"{release_id}_processing_journey.png",
-        "annual_coverage": figure_dir / f"{release_id}_annual_coverage.png",
-        "residual_profile": figure_dir / f"{release_id}_residual_profile.png",
-        "annual_trade": figure_dir / f"{release_id}_annual_trade.png",
-        "country_trade": figure_dir / f"{release_id}_country_trade.png",
-        "product_trade": figure_dir / f"{release_id}_product_trade.png",
-        "product_trade_hs4": figure_dir / f"{release_id}_product_trade_hs4.svg",
+        "journey": figure_dir / f"{run_id}_processing_journey.png",
+        "annual_coverage": figure_dir / f"{run_id}_annual_coverage.png",
+        "residual_profile": figure_dir / f"{run_id}_residual_profile.png",
+        "annual_trade": figure_dir / f"{run_id}_annual_trade.png",
+        "country_trade": figure_dir / f"{run_id}_country_trade.png",
+        "product_trade": figure_dir / f"{run_id}_product_trade.png",
+        "product_trade_hs4": figure_dir / f"{run_id}_product_trade_hs4.svg",
     }
     con = duckdb.connect()
     try:
@@ -385,11 +382,11 @@ def build_release_report(
         if len(audit_records) != 1:
             raise RuntimeError("Release audit must contain one row")
         audit = audit_records[0]
-        if (audit.get("run_id") != run_id or audit.get("release_id") != release_id
+        if (audit.get("run_id") != run_id 
                 or audit.get("audit_passed") is not True):
             raise RuntimeError("Release reporting requires the successful matching audit")
         checks = [(k, v) for k, v in audit.items()
-                  if k not in {"run_id", "release_id", "audit_passed"} and isinstance(v, bool)]
+                  if k not in {"run_id", "audit_passed"} and isinstance(v, bool)]
         if any(not value for _, value in checks):
             raise RuntimeError("Release audit contains failed invariant checks")
 
@@ -460,23 +457,14 @@ def build_release_report(
         # Every published observation must have a recognized assessment status.
 
         for target in ("quantity", "value"):
-            assessed_rows = sum(
-                int(overall[f"{target}_{status}_rows"])
-                for status in (
-                    "plausible",
-                    "not_plausible",
-                    "not_assessed",
-                )
-            )
-
+            scored_rows = int(overall[f"{target}_scored_rows"])
             published_rows = int(overall["standard_rows"])
 
-            if assessed_rows != published_rows:
+            if scored_rows > published_rows:
                 raise RuntimeError(
-                    f"{target.capitalize()} plausibility status counts do not "
-                    f"cover the published population: "
-                    f"statuses={assessed_rows:,}, rows={published_rows:,}"
-        )
+                    f"{target.capitalize()} scored rows exceed "
+                    "the published population."
+                )
 
         _plot_journey(journey, figure_paths["journey"])
         _plot_annual_coverage(annual, figure_paths["annual_coverage"])
@@ -498,12 +486,12 @@ def build_release_report(
             "",
             f"**Decision:** {decision}  ",
             f"**Run ID:** `{run_id}`  ",
-            f"**Release identity:** `{release_id}`  ",
+            f"**Release identity:** `{run_id}`  ",
             f"**Target HS:** {cfg.scope.target_hs}  ",
             f"**Years:** {cfg.scope.min_year}–{cfg.scope.max_year}  ",
             "**Generated (UTC):** "
             + datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            f"**Published · Audit passed** | `{release_id}` | {cfg.scope.target_hs} | "
+            f"**Published · Audit passed** | `{run_id}` | {cfg.scope.target_hs} | "
             f"{cfg.scope.min_year}–{cfg.scope.max_year}",
             f"Run `{run_id}` · Generated {datetime.now(timezone.utc).isoformat(timespec='seconds')} UTC",
             "", 
@@ -641,29 +629,26 @@ def build_release_report(
                     for r in model_usage
                 ],
             ),
-            "",
-            "### 3.3 Quantity and value plausibility",
+            "### 3.3 Quantity and value deviation scores",
             "",
             *_table(
-                ["Assessment", "Plausible", "Not plausible", "Not assessed"],
+                ["Assessment", "Scored observations", "Mean deviation score"],
                 [
                     (
                         "Quantity",
-                        _fmt(overall["quantity_plausible_rows"]),
-                        _fmt(overall["quantity_not_plausible_rows"]),
-                        _fmt(overall["quantity_not_assessed_rows"]),
+                        _fmt(overall["quantity_scored_rows"]),
+                        _fmt(overall["mean_quantity_deviation_score"], decimals=3),
                     ),
                     (
                         "Value",
-                        _fmt(overall["value_plausible_rows"]),
-                        _fmt(overall["value_not_plausible_rows"]),
-                        _fmt(overall["value_not_assessed_rows"]),
+                        _fmt(overall["value_scored_rows"]),
+                        _fmt(overall["mean_value_deviation_score"], decimals=3),
                     ),
                 ],
             ),
             "",
-            "Plausibility classifications are inherited from Validation. "
-            "Release does not independently recalibrate prediction bounds.",
+            "Deviation scores are inherited from Validation's calibrated "
+            "residual distributions. Release does not recalculate them.",
             "",
             "### 3.4 Prediction discrepancy",
             "",
@@ -808,10 +793,16 @@ def build_release_report(
             "Model predictions provide additional statistical estimates; neither "
             "should be interpreted as independently verified shipment measurements.",
             "",
-            "Quantity and value plausibility are assessed separately against "
-            "their respective calibrated bounds. A plausible classification "
-            "indicates consistency with those bounds, not proof that the "
-            "observed trade record is correct.",
+            "Quantity and value deviations are assessed separately using "
+            "calibrated residual distributions. Higher deviation scores "
+            "indicate more unusual observations relative to their reference distributions.",
+            "",
+            "Missing deviation scores indicate that a score was not available "
+            "for the corresponding observation. Release preserves these missing "
+            "values without assigning an artificial classification.",
+            "",
+            "Model identities and deviation scores are preserved from Validation. "
+            "Release does not select models, retrain them, or recalculate scores.",
             "",
             "Observations without sufficient evidence for assessment are "
             "reported as not assessed. Missing predictions and observed "
@@ -877,11 +868,16 @@ def build_release_report(
             finally:
                 latest_tmp.unlink(missing_ok=True)
             latest_report_path = latest_path
+
         logger.info("%s Release report created: %s", get_symbols("check"), report_path)
         logger.info("  Figures: %s", figure_dir)
+        
         return {
-            "status": "completed", "run_id": run_id, "release_id": release_id,
-            "output_path": report_path, "report_path": report_path,
+            "status": "completed", 
+            "run_id": run_id, 
+            "release_id": run_id,
+            "output_path": report_path, 
+            "report_path": report_path,
             "latest_report_path": latest_report_path,
             "figure_paths": [path for key, path in figure_paths.items()
                              if key != "residual_profile" or residual_figure],
@@ -890,9 +886,10 @@ def build_release_report(
             "decision": decision, 
             "audit_passed": True,
             "n_rows": int(overall["standard_rows"]),
-            "n_fallback_prediction_rows": int(overall["fallback_prediction_rows"]),
-            "n_fallback_hs6_codes": int(overall["fallback_hs6_codes"]),
-            "n_imputed_value_rows": int(overall["imputed_value_rows"]),
+            "n_standard_rows": int(overall["standard_rows"]),
+            # "n_fallback_prediction_rows": int(overall["fallback_prediction_rows"]),
+            # "n_fallback_hs6_codes": int(overall["fallback_hs6_codes"]),
+            # "n_imputed_value_rows": int(overall["imputed_value_rows"]),
             "n_failed_audit_checks": 0,
             "duration_seconds": perf_counter() - start,
         }

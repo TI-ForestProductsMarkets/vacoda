@@ -37,9 +37,7 @@ from vacoda.steps.validation.workflow import run_validation_workflow
 from vacoda.config.steps.release import ReleaseConfig
 from vacoda.steps.release.workflow import run_release_workflow
 
-from vacoda.steps.validation.training_sample import training_definition_name
 from vacoda.config.pipeline import PipelineConfig
-from vacoda.pipeline.publication_identity import release_identity
 
 ## 
 from vacoda.config.paths import resolve_log_path
@@ -479,21 +477,12 @@ def _run_release_step(
         "trade_sync": upstream_cfgs["trade_sync"].product_path("reconciled_trade"),
         "value": upstream_cfgs["value"].product_path("deflated_trade"),
     }
-    prepared_path = validation_cfg.product_path("prepared_input")
-    inference_path = validation_cfg.product_path("inference")
-
-    release_id = release_identity(
-        cif_fob_cfg=upstream_cfgs["cif_fob"],
-        trade_sync_cfg=upstream_cfgs["trade_sync"],
-        validation_cfg=validation_cfg,
-    )
 
     return run_release_workflow(
         cfg=cfg,
         validation_cfg=validation_cfg,
         source_paths=source_paths, 
         run_id=run_id,
-        release_id=release_id,
         logger=get_logger("PIPELINE.RELEASE"),
         force=force,
     )
@@ -976,28 +965,31 @@ def _build_release_plan(
         )
         for name, config_class in upstream_configs.items()
     }
-    
-    try:
-        release_id = release_identity(
-            cif_fob_cfg=upstream_cfgs["cif_fob"],
-            trade_sync_cfg=upstream_cfgs["trade_sync"],
-            validation_cfg=validation_cfg,
-        )
 
-    except FileNotFoundError:
-        selected_base = validation_cfg.product_path("selected_model")
 
-        selected_path = (
-            selected_base.parent
-            / training_definition_name(cfg=validation_cfg)
-            / selected_base.name
-        )
+    release_id = "release"
 
-        if selected_path.is_file():
-            raise
+    # try:
+    #     release_id = release_identity(
+    #         cif_fob_cfg=upstream_cfgs["cif_fob"],
+    #         trade_sync_cfg=upstream_cfgs["trade_sync"],
+    #         validation_cfg=validation_cfg,
+    #     )
 
-        # Preflight only: Validation has not produced its selection yet.
-        release_id = "pending_validation_model_selection"
+    # except FileNotFoundError:
+    #     selected_base = validation_cfg.product_path("selected_model")
+
+    #     selected_path = (
+    #         selected_base.parent
+    #         / training_definition_name(cfg=validation_cfg)
+    #         / selected_base.name
+    #     )
+
+    #     if selected_path.is_file():
+    #         raise
+
+    #     # Preflight only: Validation has not produced its selection yet.
+    #     release_id = "pending_validation_model_selection"
 
     source_paths = {
         "ingestion": upstream_cfgs["ingestion"].output_path(),
