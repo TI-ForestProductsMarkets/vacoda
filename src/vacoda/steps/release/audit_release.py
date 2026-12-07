@@ -11,9 +11,9 @@ from typing import Any
 
 import duckdb
 
-from vacoda.steps.release.build_release import PUBLIC_COLUMN_NAMES
 from vacoda.config.steps.release import ReleaseConfig
 from vacoda.utils.sql import sql_literal
+from vacoda.steps.release.build_release import PUBLIC_COLUMN_NAMES, PREPARED_FIELDS, INFERENCE_FIELDS, DERIVED
 
 KEY = ("year", "exporter_iso", "importer_iso", "target_cmd")
 
@@ -183,7 +183,6 @@ def audit_release_candidates(
         """).fetchone()[0])
 
         # All non-derived enriched evidence must match its original source.
-        from vacoda.steps.release.build_release import PREPARED_FIELDS, INFERENCE_FIELDS, DERIVED
         prepared_extra = sorted((set(expected_enriched) & PREPARED_FIELDS)
                                 - {"trade_value_reconciled", quantity_col})
         inference_extra = sorted(
@@ -201,18 +200,42 @@ def audit_release_candidates(
             WHERE {" OR ".join(f'i."{c}" IS DISTINCT FROM e."{c}"' for c in inference_extra)}
         """).fetchone()[0]) if inference_extra else 0
 
-        fallback_rows, fallback_codes = con.execute("""
+        model_usage = con.execute("""
             SELECT
-                COUNT(*) FILTER (
-                    WHERE validation_model_type = 'random_forest'
-                      AND model_prediction_available IS TRUE
-                ),
-                COUNT(DISTINCT target_cmd) FILTER (
-                    WHERE validation_model_type = 'random_forest'
-                      AND model_prediction_available IS TRUE
-                )
+                validation_model_name,
+                validation_model_type,
+                COUNT(*) AS prediction_rows
             FROM inference
-        """).fetchone()
+            WHERE model_prediction_available IS TRUE
+            GROUP BY 1, 2
+            ORDER BY prediction_rows DESC
+        """).fetchall()
+
+        if not model_usage or len(model_usage) > 2:
+            raise RuntimeError(
+                "Expected one primary model and at most one fallback model."
+            )
+
+        primary_model_name, primary_model_type, _ = model_usage[0]
+
+        fallback_model_name = None
+        fallback_model_type = None
+
+        if len(model_usage) == 2:
+            fallback_model_name, fallback_model_type, _ = model_usage[1]
+
+        fallback_rows, fallback_codes = (0, 0)
+
+        if fallback_model_name is not None:
+            fallback_rows, fallback_codes = con.execute("""
+                SELECT
+                    COUNT(*),
+                    COUNT(DISTINCT target_cmd)
+                FROM inference
+                WHERE validation_model_name = ?
+                AND validation_model_type = ?
+                AND model_prediction_available IS TRUE
+            """, [fallback_model_name, fallback_model_type]).fetchone()
 
         metrics["fallback_prediction_rows"] = int(fallback_rows)
         metrics["fallback_hs6_codes"] = int(fallback_codes)
