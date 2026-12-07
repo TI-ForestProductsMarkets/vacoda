@@ -62,9 +62,6 @@ from vacoda.pipeline.artifact_manifest import (
 from vacoda.utils.display import get_symbols
 from vacoda.utils.sql import sql_literal
 
-
-MODEL_CACHE_VERSION = 2
-
 MODEL_ROW_KEY = [
     "year",
     "exporter_iso",
@@ -88,16 +85,6 @@ def _ordered_unique(
     )
 
 
-def _combined_predictions_manifest_path(
-    *,
-    output_path: Path,
-) -> Path:
-    """Return the manifest path for combined model predictions."""
-
-    return manifest_path_for(
-        output_path
-    )
-
 
 def _combined_predictions_semantic_payload(
     *,
@@ -111,10 +98,6 @@ def _combined_predictions_semantic_payload(
     return {
         "artifact": (
             "validation_model_predictions_combined"
-        ),
-
-        "cache_version": (
-            MODEL_CACHE_VERSION
         ),
 
         "scope": {
@@ -341,41 +324,18 @@ def _model_data_fingerprint(
 # Model checkpoint helpers
 # ======================================================================
 
-def _model_run_dir(cfg: ValidationConfig) -> Path:
-    group = training_definition_name(cfg=cfg)
-
-    losses = {
-        str(model.parameters.get("loss", "mse")).lower()
-        for model in cfg.model.models.enabled().values()
-        if model.type == "embedding_mlp"
-    }
-
-    if losses:
-        group += "__loss_" + "_".join(sorted(losses))
-
-    return cfg.product_path("model_predictions").parent / group
-
 def _model_checkpoint_dir(
     *,
     cfg: ValidationConfig,
     model_name: str,
 ) -> Path:
-
-    model_cfg = cfg.model.models.enabled()[model_name]
-
-    checkpoint_name = model_name
-
-    if model_cfg.type == "embedding_mlp":
-        loss = str(model_cfg.parameters.get("loss", "mse")).lower()
-        checkpoint_name += f"__loss_{loss}"
-
     return (
         cfg.output_dir()
         / "model"
+        / "quantity"
         / training_definition_name(cfg=cfg)
-        / "checkpoints"
-        / "models"
-        / checkpoint_name
+        / "evaluation"
+        / model_name
     )
 
 def _model_fold_checkpoint_paths(
@@ -412,20 +372,8 @@ def _model_fold_semantic_payload(
 ) -> dict[str, Any]:
 
     return {
-        "artifact": (
-            "validation_model_cross_validation_fold"
-        ),
-
-        "cache_version": (
-            MODEL_CACHE_VERSION
-        ),
-
-        "scope": {
-            "target_hs": (
-                cfg.scope.target_hs
-            ),
-        },
-
+        "artifact": ("validation_model_cross_validation_fold"),
+        "scope": {"target_hs": (cfg.scope.target_hs),},
         "data": {
             "semantic_sha256": (
                 fold_data_sha256
@@ -437,58 +385,30 @@ def _model_fold_semantic_payload(
                 n_validation_rows
             ),
         },
-
         "target": {
-            "column": (
-                cfg.model.target.column
-            ),
-            "transform": (
-                cfg.model.target.transform
-            ),
+            "column": (cfg.model.target.column),
+            "transform": (cfg.model.target.transform),
         },
-
         "features": {
             "numeric": {
                 name: asdict(feature_cfg)
                 for name, feature_cfg
                 in cfg.model.features.numeric.items()
             },
-            "categorical": list(
-                cfg.model.features.categorical
-            ),
+            "categorical": list(cfg.model.features.categorical),
         },
-
         "validation": {
-            "strategy": (
-                cfg.model.validation.strategy
-            ),
-            "year_column": (
-                cfg.model.validation.year_column
-            ),
-            "held_out_year": int(
-                held_out_year
-            ),
-            "training_years": [
-                int(year)
-                for year in training_years
-            ],
+            "strategy": (cfg.model.validation.strategy),
+            "year_column": (cfg.model.validation.year_column),
+            "held_out_year": int(held_out_year),
+            "training_years": [int(year) for year in training_years],
         },
-
         "model": {
-            "name": (
-                model_name
-            ),
-            "type": (
-                model_cfg.type
-            ),
-            "parameters": json_safe(
-                model_cfg.parameters
-            ),
+            "name": (model_name),
+            "type": (model_cfg.type),
+            "parameters": json_safe(model_cfg.parameters),
         },
-
-        "random_seed": int(
-            cfg.model.random_seed
-        ),
+        "random_seed": int(cfg.model.random_seed),
     }
 
 def _model_checkpoint_paths(
@@ -2122,14 +2042,14 @@ def train_validation_models(
 
     start = perf_counter()
 
-    input_path = Path(
-        input_path
-    )
-
+    input_path = Path(input_path)
     output_path = (
-        _model_run_dir(cfg)
-        / cfg.product_path("model_predictions").name
-    )
+            Path(output_path)
+            if output_path is not None
+            else cfg.product_path("model_predictions").parent
+            / training_definition_name(cfg=cfg)
+            / cfg.product_path("model_predictions").name
+        )
 
     # ------------------------------------------------------------------
     # Input / output
@@ -2165,21 +2085,11 @@ def train_validation_models(
     # Configuration
     # ------------------------------------------------------------------
 
-    target_col = (
-        cfg.model.target.column
-    )
+    target_col = (cfg.model.target.column)
+    validation_year_col = (cfg.model.validation.year_column)
+    numeric_columns = list(cfg.model.features.numeric.keys())
 
-    validation_year_col = (
-        cfg.model.validation.year_column
-    )
-
-    numeric_columns = list(
-        cfg.model.features.numeric.keys()
-    )
-
-    categorical_columns = list(
-        cfg.model.features.categorical
-    )
+    categorical_columns = list(cfg.model.features.categorical)
 
     feature_columns = (
         _ordered_unique(
@@ -2201,9 +2111,7 @@ def train_validation_models(
         )
     )
 
-    enabled_models = (
-        cfg.model.models.enabled()
-    )
+    enabled_models = (cfg.model.models.enabled())
 
     if not enabled_models:
         raise RuntimeError(
@@ -3082,7 +2990,7 @@ def train_validation_models(
         )
 
         combined_manifest_path = (
-            _combined_predictions_manifest_path(
+            manifest_path_for(
                 output_path=output_path
             )
         )

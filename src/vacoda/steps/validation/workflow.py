@@ -260,7 +260,7 @@ def run_validation_workflow(
 
 
         # ==================================================================
-        # Step 4 — Model Training
+        # Step 4 — Train Validation Models
         # ==================================================================
 
         model_predictions_result = run_step(
@@ -288,7 +288,7 @@ def run_validation_workflow(
         
 
         # ==================================================================
-        # Step 5 — Model Selection
+        # Step 5 — Select Validation Model
         # ==================================================================
 
         selected_model_result = run_step(
@@ -406,42 +406,38 @@ def run_validation_workflow(
         # Step 8 — Compare and select Value Validation Model
         # ==================================================================
 
-        value_selection_result = None
-        value_selected_model_path = None
-
-        if enabled_products["value_selected_model"]:
-            value_selection_result = run_step(
+        value_selection_result = run_step(
+            logger=logger,
+            step_number=8,
+            total_steps=TOTAL_WORKFLOW_STEPS,
+            title=WORKFLOW_STEPS[7],
+            runner=lambda: compare_and_select_value_model(
+                cfg=cfg,
+                training_sample_path=training_sample_path,
+                selected_model_path= selected_model_path,
+                force=force,
                 logger=logger,
-                step_number=8,
-                total_steps=TOTAL_WORKFLOW_STEPS,
-                title=WORKFLOW_STEPS[7],
-                runner=lambda: compare_and_select_value_model(
-                    cfg=cfg,
-                    training_sample_path=training_sample_path,
-                    selected_model_path= selected_model_path,
-                    force=force,
-                    logger=logger,
-                ),
-            )
-            value_selected_model_path = require_artifact(
-                result=value_selection_result,
-                path_key="value_selected_model_path",
-                consumer_step=WORKFLOW_STEPS[8],
-                producer_product="selected value Validation model",
-            )
+            ),
+        )
+        value_selected_model_path = require_artifact(
+            result=value_selection_result,
+            path_key="value_selected_model_path",
+            consumer_step=WORKFLOW_STEPS[8],
+            producer_product="selected value Validation model",
+        )
 
-            value_selection_predictions_path = require_artifact(
-                result=value_selection_result,
-                path_key="value_model_predictions_path",
-                consumer_step=WORKFLOW_STEPS[11],
-                producer_product="value-model selection predictions",
-            )        
+        value_selection_predictions_path = require_artifact(
+            result=value_selection_result,
+            path_key="value_model_predictions_path",
+            consumer_step=WORKFLOW_STEPS[11],
+            producer_product="value-model selection predictions",
+        )     
+           
         # ==================================================================
         # Step 9 — Fit Value Validation Model
         # ==================================================================
-        value_fitted_model_result = None
-        if enabled_products["value_fitted_model"]:
-            value_fitted_model_result = run_step(
+
+        value_fitted_model_result = run_step(
                 logger=logger,
                 step_number=9,
                 total_steps=TOTAL_WORKFLOW_STEPS,
@@ -726,6 +722,7 @@ def run_validation_workflow(
 
         "output_path": inference_path,
         "inference_path": inference_path,
+        "plausibility_path": plausibility_path,
         "prepared_input_path": prepared_path,
         "structural_audit_path": structural_audit_path,
         "inference_audit_path": inference_audit_path,

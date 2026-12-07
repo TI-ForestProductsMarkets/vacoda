@@ -46,33 +46,21 @@ def _format_training_parameter(
         .replace("-", "m")
     )
 
-
 def training_definition_name(
     *,
     cfg: ValidationConfig,
 ) -> str:
-    """Return the human-readable training-definition directory name."""
+    training_cfg = cfg.model.training_sample
 
-    training_cfg = (
-        cfg.model.training_sample
-    )
-
-    before = int(
-        training_cfg.reference_year_window.before
-    )
-
-    after = int(
-        training_cfg.reference_year_window.after
-    )
+    before = int(training_cfg.reference_year_window.before)
+    after = int(training_cfg.reference_year_window.after)
 
     min_reference_n = int(
         training_cfg.min_hs_year_reference_observations
     )
 
-    max_uv_distance = (
-        _format_training_parameter(
-            training_cfg.max_normalized_uv_distance_mad
-        )
+    max_uv_distance = _format_training_parameter(
+        training_cfg.max_normalized_uv_distance_mad
     )
 
     return (
