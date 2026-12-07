@@ -207,8 +207,16 @@ def _load_calibration_fold(
     return calibration_year, training, holdout
 
 
-def _calibration_path(directory: Path, label: str) -> Path:
-    return directory / f"target_h5_{label}_plausibility.parquet"
+def _calibration_path(
+    *,
+    cfg: ValidationConfig,
+    directory: Path,
+    label: str,
+) -> Path:
+    return (
+        directory
+        / f"target_{cfg.scope.target_hs.lower()}_{label}_plausibility.parquet"
+    )
 
 
 def _build_or_reuse_calibration(
@@ -439,21 +447,15 @@ def build_plausibility(
             raise FileNotFoundError(f"Build Plausibility missing input: {path}")
         
     ## Build or reuse the plausibility calibration artifacts for quantity and value.
+    # Row-level plausibility scores
     base_output = cfg.product_path("quantity_plausibility")
-    definition = training_definition_name(cfg=cfg)
+    output_path = base_output.parent / training_definition_name(cfg=cfg) / base_output.name
 
-    loss = cfg.model.models.enabled()[primary_model_name].parameters["loss"].lower()
+    # Calibration reference distributions
+    calibration_dir = cfg.output_dir() / "calibration" / training_definition_name(cfg=cfg)
 
-    output_path = base_output.parent / definition / base_output.name
-
-    plausibility_dir = (
-        base_output.parent.parent
-        / "plausibility"
-        / f"{definition}__loss_{loss}"
-    )
-
-    quantity_calibration_path = _calibration_path(plausibility_dir, "quantity")
-    value_calibration_path = _calibration_path(plausibility_dir, "value")
+    quantity_calibration_path = _calibration_path(cfg=cfg, directory=calibration_dir, label="quantity")
+    value_calibration_path = _calibration_path(cfg=cfg, directory=calibration_dir, label="value")
 
     paths = [training_sample_path, inference_path, value_selection_predictions_path,
              quantity_calibration_path, value_calibration_path, output_path]

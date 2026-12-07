@@ -992,41 +992,22 @@ def _determine_embedding_best_epoch(
             phase_elapsed / 60.0,
         )
 
-        if (
-            internal_loss
-            < best_validation_loss
-        ):
-
-            best_validation_loss = (
-                internal_loss
-            )
-
-            best_epoch = (
-                epoch
-            )
+        ## Finding the best epoch is based on the internal validation loss, not the training loss.
+        if (internal_loss < best_validation_loss):
+            best_validation_loss = internal_loss
+            best_epoch = epoch
+            
 
         if early_stopping:
 
-            if (
-                internal_loss
-                < early_stopping_reference_loss
-                - min_delta
-            ):
+            if ( internal_loss < early_stopping_reference_loss  - min_delta):
 
-                early_stopping_reference_loss = (
-                    internal_loss
-                )
-
+                early_stopping_reference_loss =  internal_loss
                 epochs_without_meaningful_improvement = 0
-
             else:
-
                 epochs_without_meaningful_improvement += 1
 
-                if (
-                    epochs_without_meaningful_improvement
-                    >= patience
-                ):
+                if ( epochs_without_meaningful_improvement  >= patience):
 
                     logger.info(
                         "    Early stopping at epoch %d; "
