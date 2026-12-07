@@ -39,15 +39,15 @@ validation:
     
     model_predictions:
       enable: true
-      filename: "model/target_{target_hs_lower}_model_predictions.parquet"
+      filename: "model/quantity/target_{target_hs_lower}_model_predictions.parquet"
     
     selected_model:
       enable: true
-      filename: "model/target_{target_hs_lower}_selected_model.parquet"
+      filename: "model/quantity/target_{target_hs_lower}_selected_model.parquet"
 
     fitted_model:
       enable: true
-      filename: "model/target_{target_hs_lower}_fitted_model.parquet"
+      filename: "model/quantity/target_{target_hs_lower}_fitted_model.parquet"
 
     value_selected_model:
       enable: true
@@ -63,7 +63,7 @@ validation:
 
     inference:
       enable: true
-      filename: "model/target_{target_hs_lower}_inference.parquet"
+      filename: "inference/target_{target_hs_lower}_inference.parquet"
 
     inference_audit:
       enable: true
@@ -176,7 +176,7 @@ validation:
           alpha: 1.0
 
       histogram_gradient_boosting:
-        enable: true
+        enable: false
         type: "hist_gradient_boosting"
         parameters:
           learning_rate: 0.05
@@ -298,7 +298,7 @@ validation:
 
     candidates:
       - emb_mlp_bs4096_lr0p001
-      - histogram_gradient_boosting
+      - ridge
 
     target:
       column: "trade_value_reconciled_constant_usd"

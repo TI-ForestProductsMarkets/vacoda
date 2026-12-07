@@ -1259,10 +1259,12 @@ def run_validation_inference(
         if not path.is_file():
             raise FileNotFoundError(f"Value model artifact not found: {path}")
 
+    base_output = cfg.product_path("inference")
+
     output_path = (
-        fitted_model_path.parent
-        / "inference"
-        / cfg.product_path("inference").name
+        base_output.parent
+        / training_definition_name(cfg=cfg)
+        / base_output.name
     )
 
     output_path.parent.mkdir(parents=True, exist_ok=True)

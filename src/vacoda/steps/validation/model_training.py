@@ -449,10 +449,6 @@ def _model_semantic_payload(
             "validation_model_cross_validation"
         ),
 
-        "cache_version": (
-            MODEL_CACHE_VERSION
-        ),
-
         "scope": {
             "target_hs": (
                 cfg.scope.target_hs
@@ -2043,13 +2039,15 @@ def train_validation_models(
     start = perf_counter()
 
     input_path = Path(input_path)
+    base_output = cfg.product_path("model_predictions")
+
     output_path = (
-            Path(output_path)
-            if output_path is not None
-            else cfg.product_path("model_predictions").parent
-            / training_definition_name(cfg=cfg)
-            / cfg.product_path("model_predictions").name
-        )
+        Path(output_path)
+        if output_path is not None
+        else base_output.parent
+        / training_definition_name(cfg=cfg)
+        / base_output.name
+    )
 
     # ------------------------------------------------------------------
     # Input / output
@@ -2989,11 +2987,7 @@ def train_validation_models(
             )
         )
 
-        combined_manifest_path = (
-            manifest_path_for(
-                output_path=output_path
-            )
-        )
+        combined_manifest_path = manifest_path_for(output_path)
 
         combined_reusable = False
         combined_reason = (

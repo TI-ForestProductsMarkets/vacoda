@@ -36,6 +36,7 @@ from vacoda.steps.value.workflow import run_value_workflow
 from vacoda.steps.validation.workflow import run_validation_workflow
 from vacoda.config.steps.release import ReleaseConfig
 from vacoda.steps.release.workflow import run_release_workflow
+from vacoda.steps.validation.training_sample import training_definition_name
 
 from vacoda.config.pipeline import PipelineConfig
 
@@ -451,6 +452,17 @@ def _run_release_step(
         engine=pipeline_cfg.engine,
     )
 
+    ## prepare the input paths for release workflow
+    definition = training_definition_name(cfg=validation_cfg)
+
+    prepared_path = validation_cfg.product_path("prepared_input")
+
+    inference_base = validation_cfg.product_path("inference")
+    inference_path = (inference_base.parent / definition / inference_base.name)
+
+    plausibility_base = validation_cfg.product_path("quantity_plausibility")
+    plausibility_path = (plausibility_base.parent / definition / plausibility_base.name)
+
     upstream_configs = {
         "ingestion": IngestionConfig,
         "hs_sync": HsSyncConfig,
@@ -479,13 +491,16 @@ def _run_release_step(
     }
 
     return run_release_workflow(
-        cfg=cfg,
-        validation_cfg=validation_cfg,
-        source_paths=source_paths, 
-        run_id=run_id,
-        logger=get_logger("PIPELINE.RELEASE"),
-        force=force,
-    )
+            cfg=cfg,
+            validation_cfg=validation_cfg,
+            source_paths=source_paths,
+            prepared_input_path=prepared_path,
+            inference_input_path=inference_path,
+            plausibility_input_path=plausibility_path,
+            run_id=run_id,
+            logger=get_logger("PIPELINE.RELEASE"),
+            force=force,
+        )
 
 def _build_ingestion_plan(
     *,
@@ -890,8 +905,12 @@ def _build_validation_plan(
         "implementation": implementation_fp,
     }
 
-    output_path = cfg.product_path(
-        "inference"
+    base_output = cfg.product_path("inference")
+
+    output_path = (
+        base_output.parent
+        / training_definition_name(cfg=cfg)
+        / base_output.name
     )
 
     audit_path = cfg.product_path(
@@ -936,8 +955,15 @@ def _build_release_plan(
         engine=pipeline_cfg.engine,
     )
 
+    definition = training_definition_name(cfg=validation_cfg)
+
     prepared_path = validation_cfg.product_path("prepared_input")
-    inference_path = validation_cfg.product_path("inference")
+
+    inference_base = validation_cfg.product_path("inference")
+    inference_path = (inference_base.parent  / definition   / inference_base.name)
+
+    plausibility_base = validation_cfg.product_path("quantity_plausibility")
+    plausibility_path = (plausibility_base.parent  / definition  / plausibility_base.name)
 
     release_source_dir = Path(
         run_release_workflow.__code__.co_filename
@@ -1008,13 +1034,16 @@ def _build_release_plan(
             paths=[inference_path],
             label="release_inference_input",
         ),
+        "plausibility_input": file_list_fingerprint(
+            paths=[plausibility_path],
+            label="release_plausibility_input",
+        ),
         "implementation": implementation_fp,
         "upstream_diagnostics_inputs": file_list_fingerprint(
             paths=list(source_paths.values()),
             label="release_upstream_diagnostics_inputs",
         ),
     }
-
     return StepPlan(
         step_name=step_name,
         config_path=config_path,

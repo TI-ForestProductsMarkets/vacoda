@@ -28,8 +28,6 @@ from vacoda.steps.release.audit_release import audit_release_candidates
 from vacoda.steps.release.publish import publish_release_datasets
 from vacoda.steps.release.diagnostics import build_release_diagnostics
 from vacoda.steps.release.reporting import build_release_report
-from vacoda.steps.release.prepare_input import resolve_validation_inputs # temporary Validation → Release artifact-path resolver
-
 
 REQUIRED_PRODUCTS = (
     "prepare_input",
@@ -54,7 +52,10 @@ def run_release_workflow(
     *,
     cfg: ReleaseConfig,
     validation_cfg: ValidationConfig,
-    source_paths: dict[str, Path], 
+    source_paths: dict[str, Path],
+    prepared_input_path: Path,
+    inference_input_path: Path,
+    plausibility_input_path: Path,
     run_id: str,
     logger,
     force: bool = False,
@@ -83,7 +84,6 @@ def run_release_workflow(
     enriched_path = cfg.enriched_path(release_id=run_id)
     staging_dir = cfg.output_dir() / ".staging" / run_id
     checkpoint_dir = standard_path.parent / "checkpoints"
-    validation_paths = resolve_validation_inputs(validation_cfg)
     workflow_start = perf_counter()
 
     with timed_workflow(logger, "Release"):
@@ -107,15 +107,16 @@ def run_release_workflow(
             step_number=1,
             total_steps=TOTAL_WORKFLOW_STEPS,
             title=WORKFLOW_STEPS[0],
-            runner=lambda: prepare_release_input(
-                cfg=cfg,
-                validation_cfg=validation_cfg,
-                prepared_input_path=validation_paths["prepared"],
-                inference_input_path=validation_paths["inference"],
-                run_id=run_id,
-                checkpoint_dir=checkpoint_dir,
-                logger=logger,
-            ),
+             runner=lambda: prepare_release_input(
+                    cfg=cfg,
+                    validation_cfg=validation_cfg,
+                    prepared_input_path=prepared_input_path,
+                    inference_input_path=inference_input_path,
+                    plausibility_input_path=plausibility_input_path,
+                    run_id=run_id,
+                    checkpoint_dir=checkpoint_dir,
+                    logger=logger,
+                ),
         )
 
         prepared_path = require_artifact(
@@ -132,6 +133,13 @@ def run_release_workflow(
             producer_product="Validation Inference input",
         )
 
+        plausibility_path = require_artifact(
+            result=prepare_result,
+            path_key="plausibility_input_path",
+            consumer_step=WORKFLOW_STEPS[1],
+            producer_product="Validation Plausibility input",
+        )
+        
         # ==================================================================
         # Step 2 — Build Release datasets
         # ==================================================================
@@ -145,7 +153,7 @@ def run_release_workflow(
                 quantity_col=quantity_col,
                 prepared_input_path=prepared_path,
                 inference_input_path=inference_path,
-                plausibility_input_path=validation_paths["plausibility"],
+                plausibility_input_path=plausibility_path,
                 staging_dir=staging_dir,
                 run_id=run_id,
                 checkpoint_dir=checkpoint_dir,

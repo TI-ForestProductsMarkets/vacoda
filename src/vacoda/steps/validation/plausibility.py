@@ -272,7 +272,7 @@ def _build_or_reuse_calibration(
     logger.info("  %s calibration model:", label.capitalize())
     logger.info("    Name : %s", selected_model_name)
     logger.info("    Type : %s", model.type)
-    logger.info("    Loss : %s", model.parameters.get("loss", "not specified").capitalize())
+    logger.info("    Loss : %s", model.parameters.get("loss", "not specified"))
 
     prediction = _predict_calibration_fold(
         model_cfg=model_cfg,
