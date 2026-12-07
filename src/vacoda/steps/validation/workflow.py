@@ -728,6 +728,8 @@ def run_validation_workflow(
         "inference_audit_path": inference_audit_path,
         "diagnostics_path": diagnostics_path,
         "report_path": report_path,
+        "fallback_model_name": fallback_model_name,
+        "fallback_model_type": fallback_model_type,
         "selected_fallback_model_path": selected_fallback_model_path,
         "fallback_fitted_model_path": fallback_fitted_model_path,
         "fallback_model_bundle_path": fallback_model_bundle_path,
