@@ -91,8 +91,9 @@ VARIABLES = {
     "quantity_deviation_score": (
         "Score [0–1]",
         "Two-sided empirical deviation score based on the log residual "
-        "between observed and model-predicted quantity, calibrated against "
-        "the residual distribution of observations with similar predicted quantities. "
+        "between observed and model-predicted quantity. The residual is "
+        "evaluated against the calibration distribution of the model that "
+        "generated the prediction, within its predicted-quantity size group. "
         "Values near 0 indicate a central residual; values near 1 indicate "
         "an extreme residual in either direction."
     ),
@@ -100,8 +101,9 @@ VARIABLES = {
     "value_deviation_score": (
         "Score [0–1]",
         "Two-sided empirical deviation score based on the log residual "
-        "between observed and model-predicted value, calibrated against "
-        "the residual distribution of observations with similar predicted values. "
+        "between observed and model-predicted value. The residual is "
+        "evaluated against the calibration distribution of the model that "
+        "generated the prediction, within its predicted-value size group. "
         "Values near 0 indicate a central residual; values near 1 indicate "
         "an extreme residual in either direction."
     ),
@@ -123,7 +125,6 @@ VARIABLE_GROUPS = {
             "trade_value_reconciled",
             "quantity_value_weighted_kg",
             "model_prediction_quantity_kg",
-            "model_prediction_available",
             "imputation_method",
             "quantity_reconciled_kg",
             "model_prediction_value",
