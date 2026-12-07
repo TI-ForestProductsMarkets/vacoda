@@ -501,7 +501,7 @@ def publish_release_datasets(
                         "HS6 or HS4 represented during model fitting"
                     ),
                     "fallback_model": (
-                        "Random Forest when both HS6 and HS4 are unseen"
+                        "Fallback model when both HS6 and HS4 are unseen"
                     ),
                     "standard_prediction": "Original inference prediction preserved",
                     "enriched_prediction": "Original inference prediction preserved",

@@ -549,7 +549,7 @@ def build_release_report(
             "",
             "- **Model predictions:** Number of bilateral observations for which "
             "Validation generated a model-predicted quantity. Predictions include "
-            "the selected Embedding MLP and the Random Forest fallback. Both "
+            "the selected Embedding MLP and the fallback model. Both "
             "Standard and Enriched Release datasets preserve these predictions.",
             "",
             "**Important:** These columns describe overlapping populations and must not be added together. "

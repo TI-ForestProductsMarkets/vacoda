@@ -11,8 +11,7 @@ VARIABLES = {
     "target_cmd": ("Code", "Six-digit Harmonized System commodity code."),
     "trade_value_reconciled": ("Nominal USD", "Bilateral trade value reconciled from exporter and importer reports."),
     "quantity_value_weighted_kg": ("kg", "Bilateral trade quantity obtained through VACODA's quantity synchronization method."),
-    "model_prediction_quantity_kg": ("kg", "Quantity estimated by the selected machine-learning model."),
-    "model_prediction_available": ("Boolean", "Whether a model prediction was generated."),
+    "model_prediction_quantity_kg": ("kg", "Model-predicted bilateral trade quantity"),
 
     "export_value_fob": ("Nominal USD", "Exporter-reported trade value on a free-on-board basis."),
     "import_value_cif": ("Nominal USD", "Importer-reported trade value including cost, insurance, and freight."),
@@ -22,7 +21,7 @@ VARIABLES = {
     "export_synchronized_quantity_source": ("Category", "Source or method used to obtain the export-side quantity."),
     "import_synchronized_quantity_source": ("Category", "Source or method used to obtain the import-side quantity."),
     "pair_uses_estimated_weight": ("Boolean", "Whether either reporting side uses an estimated weight."),
-    "trade_value_reconciled_constant_usd": ("Constant USD", "Inflation-adjusted reconciled trade value expressed in {reference_year} USD."),
+    "trade_value_reconciled_constant_usd": ("Constant USD", "Observed reconciled bilateral trade value, adjusted to {reference_year} USD."),
     "cif_fob_factor_applied": ("Ratio", "Factor applied for CIF-to-FOB value adjustment."),
     "cif_fob_factor_applied_source": (
                                         "Category",
@@ -65,8 +64,8 @@ VARIABLES = {
 
     "training_selected": ("Boolean", "Whether the observation was selected for model training."),
     "model_input_valid": ("Boolean", "Whether the required model inputs are usable."),
-    "quantity_log_residual": ("Log-scale", "Signed log difference between synchronized and model-predicted quantities; sign convention requires verification."),
-    "quantity_abs_log_residual": ("Log-scale", "Absolute log difference between synchronized and model-predicted quantities."),
+    "quantity_log_residual": ("Log-scale", "Signed difference log(observed quantity) − log(predicted quantity). Positive values indicate observed quantities exceed predictions."),
+    "quantity_abs_log_residual": ("Log-scale", "Absolute value of the signed quantity log residual."),
     "exporter_seen": ("Boolean", "Whether the exporter was represented during model fitting."),
     "importer_seen": ("Boolean", "Whether the importer was represented during model fitting."),
     "hs6_seen": ("Boolean", "Whether the HS6 category was represented during model fitting."),
@@ -74,7 +73,7 @@ VARIABLES = {
     "validation_model_name": (
         "Text",
         "Name of the model that generated this observation's prediction. "
-        "Identifies either the selected primary model or the Random Forest fallback."
+        "Identifies the primary model or the configured fallback model."
     ),
     "validation_model_type": (
         "Text",
@@ -83,23 +82,32 @@ VARIABLES = {
     ),
     "quantity_reconciled_kg": (
         "kg",
-        "Final reconciled bilateral trade quantity.",
+        "Observed bilateral trade quantity after VACODA quantity synchronization and reconciliation.",
     ),
     "model_prediction_value": (
         "Constant USD",
-        "Trade value predicted by the value validation model, expressed in constant USD.",
+        "Model-predicted bilateral trade value, expressed in {reference_year} USD.",
     ),
     "quantity_deviation_score": (
-        "Score",
-        "Calibrated deviation score measuring the quantity prediction residual against its reference distribution.",
+        "Score [0–1]",
+        "Two-sided empirical deviation score based on the log residual "
+        "between observed and model-predicted quantity, calibrated against "
+        "the residual distribution of observations with similar predicted quantities. "
+        "Values near 0 indicate a central residual; values near 1 indicate "
+        "an extreme residual in either direction."
     ),
+
     "value_deviation_score": (
-        "Score",
-        "Calibrated deviation score measuring the value prediction residual against its reference distribution.",
+        "Score [0–1]",
+        "Two-sided empirical deviation score based on the log residual "
+        "between observed and model-predicted value, calibrated against "
+        "the residual distribution of observations with similar predicted values. "
+        "Values near 0 indicate a central residual; values near 1 indicate "
+        "an extreme residual in either direction."
     ),
     "value_validation_model_name": (
         "Text",
-        "Name of the model used for value validation.",
+        "Name of the model used to generate the value prediction.",
     ),
 }
 
