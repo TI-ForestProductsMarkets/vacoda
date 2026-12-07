@@ -93,7 +93,12 @@ def _predict_calibration_fold(*, model_cfg, training, holdout, model, logger):
 
 
 def _load_calibration_fold(
-    *, cfg, model_cfg, con, training_sample_path, label,
+    *,
+    cfg,
+    model_cfg,
+    con,
+    training_sample_path,
+    label,
     selection_predictions_path: Path | None = None,
 ) -> tuple[int, pd.DataFrame, pd.DataFrame]:
     """Use the latest non-provisional year with enough prior training years.
@@ -204,6 +209,7 @@ def _load_calibration_fold(
             raise ValueError("No reserved value calibration rows remain after selection exclusion")
     if training.empty or holdout.empty:
         raise ValueError(f"Empty {label} calibration fit or holdout population")
+    
     return calibration_year, training, holdout
 
 
@@ -212,16 +218,27 @@ def _calibration_path(
     cfg: ValidationConfig,
     directory: Path,
     label: str,
+    model_name: str | None = None,
 ) -> Path:
+    suffix = f"_{model_name}" if model_name is not None else ""
+
     return (
         directory
-        / f"target_{cfg.scope.target_hs.lower()}_{label}_plausibility.parquet"
+        / f"target_{cfg.scope.target_hs.lower()}_{label}{suffix}_plausibility.parquet"
     )
 
 
 def _build_or_reuse_calibration(
-    *, cfg, model_cfg, con, training_sample_path, calibration_path,
-    selected_model_name, label, force, logger,
+    *, 
+    cfg, 
+    model_cfg, 
+    con, 
+    training_sample_path, 
+    calibration_path,
+    selected_model_name, 
+    label, 
+    force, 
+    logger,
     selection_predictions_path: Path | None = None,
 ):
     """
@@ -336,82 +353,170 @@ def _build_or_reuse_calibration(
     )
 
 
-def _target_assessment_sql(*, label: str, model_name: str,
-                           inference_source: str, calibration_table: str) -> str:
+def _target_assessment_sql(
+    *,
+    label: str,
+    inference_source: str,
+    calibration_table: str,
+) -> str:
     """
-    Score signed log residuals against each predicted-size reference CDF.
+    Score observed-versus-predicted log residuals against the empirical
+    calibration CDF of the model that generated each prediction.
+
+    Calibration is model-specific and conditioned on predicted-size groups.
+    Both quantity and value use the same unsigned, two-sided score [0, 1].
     """
-    
+
     if label == "quantity":
-        observed, predicted = "quantity_reconciled_kg", "model_prediction_quantity_kg"
-        input_flag, available = "model_input_valid", "model_prediction_available"
-        valid_log, name_field = "observed_quantity_valid_for_log", "validation_model_name"
+        observed = "quantity_reconciled_kg"
+        predicted = "model_prediction_quantity_kg"
+        input_flag = "model_input_valid"
+        available = "model_prediction_available"
+        valid_log = "observed_quantity_valid_for_log"
+        name_field = "validation_model_name"
         size_field = "size_group"
-        legacy_columns = "i.validation_model_name, i.quantity_reconciled_kg, i.model_prediction_quantity_kg,"
+        inherited = (
+            "validation_model_name",
+            "quantity_reconciled_kg",
+            "model_prediction_quantity_kg",
+        )
+
     elif label == "value":
-        observed, predicted = "trade_value_reconciled_constant_usd", "model_prediction_value"
-        input_flag, available = "value_model_input_valid", "value_model_prediction_available"
-        valid_log, name_field = "observed_value_valid_for_log", "value_validation_model_name"
+        observed = "trade_value_reconciled_constant_usd"
+        predicted = "model_prediction_value"
+        input_flag = "value_model_input_valid"
+        available = "value_model_prediction_available"
+        valid_log = "observed_value_valid_for_log"
+        name_field = "value_validation_model_name"
         size_field = "value_size_group"
-        legacy_columns = "i.value_validation_model_name, i.model_prediction_value,"
+        inherited = (
+            "value_validation_model_name",
+            "model_prediction_value",
+        )
+
     else:
         raise ValueError(f"Unexpected target {label!r}")
 
-    key_projection = ", ".join(f"i.{sql_identifier(key)}" for key in KEYS)
-    output_projection = ", ".join(map(sql_identifier, KEYS))
-    inherited_columns = ", ".join(
-        c.removeprefix("i.") for c in legacy_columns.strip(",").split(", ")
+    key_projection = ", ".join(
+        f"i.{sql_identifier(key)}" for key in KEYS
     )
 
-    # ASOF lookup finds the nearest reference residual <= the observed residual.
-    # For exact ties use the midpoint CDF (Cumulative Distribution Function); otherwise
-    # use the CDF after the previous knot. Below minimum, F=0.
+    output_projection = ", ".join(
+        map(sql_identifier, KEYS)
+    )
+
+    inherited_projection = ", ".join(
+        f"i.{sql_identifier(column)}" for column in inherited
+    )
+
+    inherited_output = ", ".join(
+        map(sql_identifier, inherited)
+    )
+
+    model_column = sql_identifier(name_field)
+    observed_column = sql_identifier(observed)
+    predicted_column = sql_identifier(predicted)
+    input_column = sql_identifier(input_flag)
+    available_column = sql_identifier(available)
+    valid_log_column = sql_identifier(valid_log)
+
+    # Model-specific predicted-size group assignment.
+    #
+    # ASOF lookup:
+    # - Exact residual tie: midpoint empirical CDF.
+    # - Between reference residuals: CDF at the preceding knot.
+    # - Below the minimum reference residual: F = 0.
+    #
+    # Score = 1 - 2 * min(F, 1 - F).
+
     return f"""
         WITH eligible AS (
-            SELECT {key_projection},
-                   {legacy_columns}
-                   g.size_group AS {size_field},
-                   CASE WHEN
-                       i.{sql_identifier(name_field)} = {sql_literal(model_name)}
-                       AND i.{sql_identifier(input_flag)} IS TRUE
-                       AND i.{sql_identifier(available)} IS TRUE
-                       AND i.{sql_identifier(valid_log)} IS TRUE
-                       AND isfinite(i.{sql_identifier(observed)})
-                       AND i.{sql_identifier(observed)} > 0
-                       AND isfinite(i.{sql_identifier(predicted)})
-                       AND i.{sql_identifier(predicted)} > 0
-                       AND g.size_group IS NOT NULL
-                   THEN LN(i.{sql_identifier(observed)}) - LN(i.{sql_identifier(predicted)})
-                   END AS score_residual
-            FROM read_parquet({inference_source}) i
+            SELECT
+                {key_projection},
+                {inherited_projection},
+
+                i.{model_column} AS calibration_model_name,
+                g.size_group AS {size_field},
+
+                CASE
+                    WHEN
+                        i.{input_column} IS TRUE
+                        AND i.{available_column} IS TRUE
+                        AND i.{valid_log_column} IS TRUE
+                        AND isfinite(i.{observed_column})
+                        AND i.{observed_column} > 0
+                        AND isfinite(i.{predicted_column})
+                        AND i.{predicted_column} > 0
+                        AND g.size_group IS NOT NULL
+
+                    THEN
+                        LN(i.{observed_column})
+                        - LN(i.{predicted_column})
+                END AS score_residual
+
+            FROM read_parquet({inference_source}) AS i
+
             LEFT JOIN (
-                SELECT DISTINCT size_group, lower_size, upper_size
+                SELECT DISTINCT
+                    model_name,
+                    size_group,
+                    lower_size,
+                    upper_size
                 FROM {calibration_table}
-            ) g
-              ON i.{sql_identifier(predicted)} >= g.lower_size
-             AND i.{sql_identifier(predicted)} < g.upper_size
-        ), ranked AS (
-            SELECT e.*, c.residual AS matched_residual,
-                   c.cdf_at, c.cdf_mid
-            FROM eligible e
-            ASOF LEFT JOIN {calibration_table} c
-              ON e.{size_field} = c.size_group
-             AND e.score_residual >= c.residual
-        ), percentiles AS (
-            SELECT *,
+            ) AS g
+
+                ON i.{model_column} = g.model_name
+                AND i.{predicted_column} >= g.lower_size
+                AND i.{predicted_column} < g.upper_size
+        ),
+
+        ranked AS (
+            SELECT
+                e.*,
+                c.residual AS matched_residual,
+                c.cdf_at,
+                c.cdf_mid
+
+            FROM eligible AS e
+
+            ASOF LEFT JOIN {calibration_table} AS c
+                ON e.calibration_model_name = c.model_name
+                AND e.{size_field} = c.size_group
+                AND e.score_residual >= c.residual
+        ),
+
+        percentiles AS (
+            SELECT
+                *,
                 CASE
                     WHEN score_residual IS NULL THEN NULL
                     WHEN matched_residual IS NULL THEN 0.0
                     WHEN score_residual = matched_residual THEN cdf_mid
                     ELSE cdf_at
                 END AS percentile
+
             FROM ranked
         )
-        SELECT {output_projection}, {inherited_columns}, {size_field},
-               CASE WHEN percentile IS NULL THEN NULL
-                    ELSE GREATEST(0.0, LEAST(1.0,
-                         1.0 - 2.0 * LEAST(percentile, 1.0 - percentile)))
-               END AS {label}_deviation_score
+
+        SELECT
+            {output_projection},
+            {inherited_output},
+            {size_field},
+
+            CASE
+                WHEN percentile IS NULL THEN NULL
+                ELSE GREATEST(
+                    0.0,
+                    LEAST(
+                        1.0,
+                        1.0 - 2.0 * LEAST(
+                            percentile,
+                            1.0 - percentile
+                        )
+                    )
+                )
+            END AS {label}_deviation_score
+
         FROM percentiles
     """
 
@@ -454,11 +559,73 @@ def build_plausibility(
     # Calibration reference distributions
     calibration_dir = cfg.output_dir() / "calibration" / training_definition_name(cfg=cfg)
 
-    quantity_calibration_path = _calibration_path(cfg=cfg, directory=calibration_dir, label="quantity")
-    value_calibration_path = _calibration_path(cfg=cfg, directory=calibration_dir, label="value")
+    # Identify the quantity models that actually generated predictions.
 
-    paths = [training_sample_path, inference_path, value_selection_predictions_path,
-             quantity_calibration_path, value_calibration_path, output_path]
+    with duckdb.connect(
+        config={"threads": cfg.engine.threads}
+    ) as con:
+
+        quantity_model_names = [
+            row[0]
+            for row in con.execute(
+                """
+                SELECT DISTINCT validation_model_name
+                FROM read_parquet(?)
+                WHERE model_prediction_available IS TRUE
+                AND validation_model_name IS NOT NULL
+                ORDER BY validation_model_name
+                """,
+                [str(inference_path)],
+            ).fetchall()
+        ]
+
+    if not quantity_model_names:
+        raise ValueError("No quantity models found in inference predictions")
+
+    enabled_models = cfg.model.models.enabled()
+
+    unknown_models = sorted(
+        set(quantity_model_names) - set(enabled_models)
+    )
+
+    if unknown_models:
+        raise ValueError(
+            f"Inference uses unconfigured quantity models: {unknown_models}"
+        )
+
+    if primary_model_name not in enabled_models:
+        raise ValueError(
+            f"Primary model is not enabled: {primary_model_name}"
+        )
+
+    quantity_calibration_paths = {
+        name: _calibration_path(
+            cfg=cfg,
+            directory=calibration_dir,
+            label="quantity",
+            model_name=name,
+        )
+        for name in quantity_model_names
+    }
+
+    quantity_calibration_path = quantity_calibration_paths.get(
+        primary_model_name
+    )
+
+    value_calibration_path = _calibration_path(
+        cfg=cfg,
+        directory=calibration_dir,
+        label="value",
+    )
+
+    paths = [
+        training_sample_path,
+        inference_path,
+        value_selection_predictions_path,
+        *quantity_calibration_paths.values(),
+        value_calibration_path,
+        output_path,
+    ]
     
     if len({path.resolve() for path in paths}) != len(paths):
         raise ValueError("Build Plausibility artifact paths must be distinct")
@@ -466,14 +633,20 @@ def build_plausibility(
     value_cfg = replace(cfg, model=cfg.value_model)
     with duckdb.connect(config={"threads": cfg.engine.threads}) as con:
 
-        ## Build or reuse the quantity and value plausibility calibration artifacts.
-        _build_or_reuse_calibration(
-            cfg=cfg, model_cfg=cfg, con=con,
-            training_sample_path=training_sample_path,
-            calibration_path=quantity_calibration_path,
-            selected_model_name=primary_model_name,
-            label="quantity", force=force, logger=logger,
-        )
+        for name, calibration_path in quantity_calibration_paths.items():
+
+            _build_or_reuse_calibration(
+                cfg=cfg,
+                model_cfg=cfg,
+                con=con,
+                training_sample_path=training_sample_path,
+                calibration_path=calibration_path,
+                selected_model_name=name,
+                label="quantity",
+                force=force,
+                logger=logger,
+            )
+
         _build_or_reuse_calibration(
             cfg=cfg, model_cfg=value_cfg, con=con,
             training_sample_path=training_sample_path,
@@ -482,8 +655,19 @@ def build_plausibility(
             label="value", force=force, logger=logger,
             selection_predictions_path=value_selection_predictions_path,
         )
-        con.execute("CREATE TEMP TABLE quantity_calibration AS SELECT * FROM read_parquet(?)",
-                    [str(quantity_calibration_path)])
+
+        quantity_sources = ", ".join(
+            sql_literal(path)
+            for path in quantity_calibration_paths.values()
+        )
+
+        con.execute(
+            f"""
+            CREATE TEMP TABLE quantity_calibration AS
+            SELECT *
+            FROM read_parquet([{quantity_sources}])
+            """
+        )
         con.execute("CREATE TEMP TABLE value_calibration AS SELECT * FROM read_parquet(?)",
                     [str(value_calibration_path)])
 
@@ -491,7 +675,10 @@ def build_plausibility(
         semantic_payload = {
             "implementation": file_stat_fingerprint(Path(__file__)),
             "inference": file_stat_fingerprint(inference_path),
-            "quantity_calibration": file_stat_fingerprint(quantity_calibration_path),
+            "quantity_calibrations": {
+                name: file_stat_fingerprint(path)
+                for name, path in quantity_calibration_paths.items()
+            },           
             "value_calibration": file_stat_fingerprint(value_calibration_path),
             "primary_model_name": primary_model_name,
             "value_model_name": value_model_name,
@@ -508,16 +695,17 @@ def build_plausibility(
         else:
             logger.info("REBUILD — Combined plausibility (%s)", reuse_reason)
         if not reusable:
-            qty_sql = _target_assessment_sql(label="quantity", 
-                                             model_name=primary_model_name,
-                                            inference_source=source, 
-                                            calibration_table="quantity_calibration",
-                                            )
-            val_sql = _target_assessment_sql(label="value", 
-                                             model_name=value_model_name,
-                                            inference_source=source, 
-                                            calibration_table="value_calibration",
-                                            )
+            qty_sql = _target_assessment_sql(
+                label="quantity",
+                inference_source=source,
+                calibration_table="quantity_calibration",
+            )
+
+            val_sql = _target_assessment_sql(
+                label="value",
+                inference_source=source,
+                calibration_table="value_calibration",
+            )
             con.execute(f"CREATE TEMP VIEW quantity_assessment AS {qty_sql}")
             con.execute(f"CREATE TEMP VIEW value_assessment AS {val_sql}")
             key_join = " AND ".join(f"q.{sql_identifier(k)} = v.{sql_identifier(k)}" for k in KEYS)
@@ -587,6 +775,7 @@ def build_plausibility(
         "plausibility_path": output_path,
         "quantity_plausibility_path": output_path,  
         "quantity_calibration_path": quantity_calibration_path,
+        "quantity_calibration_paths": quantity_calibration_paths,
         "value_calibration_path": value_calibration_path,
         "calibration_path": quantity_calibration_path,  
         "quantity_summary": summaries["quantity"],

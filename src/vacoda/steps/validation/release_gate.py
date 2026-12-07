@@ -131,6 +131,8 @@ def evaluate_release_readiness(
         "value_unscored_rows": None,
         "value_invalid_scores": None,
         "value_score_availability_mismatches": None,
+        "quantity_score_source_mismatches": None,
+        "value_score_source_mismatches": None,
     }
 
     def record(name: str, passed: bool, reason: str) -> None:
@@ -715,7 +717,6 @@ def evaluate_release_readiness(
                         available = "model_prediction_available"
                         valid_log = "observed_quantity_valid_for_log"
                         model_field = "validation_model_name"
-                        selected_name = metrics["model_name"]
                         observed = "quantity_reconciled_kg"
                         predicted = "model_prediction_quantity_kg"
                     else:
@@ -723,60 +724,84 @@ def evaluate_release_readiness(
                         available = "value_model_prediction_available"
                         valid_log = "observed_value_valid_for_log"
                         model_field = "value_validation_model_name"
-                        selected_name = metrics["value_model_name"]
                         observed = "trade_value_reconciled_constant_usd"
                         predicted = "model_prediction_value"
 
+                    # Require the model and prediction used for scoring
+                    # to match the corresponding Inference observation.
                     row = con.execute(f"""
                         SELECT
                             COUNT(p.{score}) AS scored,
+
                             COUNT(*) FILTER (
                                 WHERE p.{score} IS NULL
                             ) AS unscored,
+
                             COUNT(*) FILTER (
                                 WHERE p.{score} IS NOT NULL
-                                AND (
-                                    NOT isfinite(p.{score})
-                                    OR p.{score} < 0
-                                    OR p.{score} > 1
-                                )
+                                  AND (
+                                      NOT isfinite(p.{score})
+                                      OR p.{score} < 0
+                                      OR p.{score} > 1
+                                  )
                             ) AS invalid,
+
                             COUNT(*) FILTER (
                                 WHERE (p.{score} IS NOT NULL)
-                                    IS DISTINCT FROM (
-                                    i.{model_field} = ?
-                                    AND i.{input_flag} IS TRUE
-                                    AND i.{available} IS TRUE
-                                    AND i.{valid_log} IS TRUE
-                                    AND isfinite(i.{observed})
-                                    AND i.{observed} > 0
-                                    AND isfinite(i.{predicted})
-                                    AND i.{predicted} > 0
-                                )
-                            ) AS availability_mismatches
+                                    IS DISTINCT FROM COALESCE(
+                                        (
+                                            i.{model_field} IS NOT NULL
+                                            AND i.{input_flag} IS TRUE
+                                            AND i.{available} IS TRUE
+                                            AND i.{valid_log} IS TRUE
+                                            AND isfinite(i.{observed})
+                                            AND i.{observed} > 0
+                                            AND isfinite(i.{predicted})
+                                            AND i.{predicted} > 0
+                                        ),
+                                        FALSE
+                                    )
+                            ) AS availability_mismatches,
+
+                            COUNT(*) FILTER (
+                                WHERE p.{model_field}
+                                      IS DISTINCT FROM i.{model_field}
+                                   OR p.{predicted}
+                                      IS DISTINCT FROM i.{predicted}
+                            ) AS source_mismatches
+
                         FROM read_parquet({scored}) AS p
                         JOIN read_parquet({source}) AS i
                         USING (year, exporter_iso, importer_iso, target_cmd)
-                    """, [selected_name]).fetchone()
+                    """).fetchone()
 
-                    n_scored, n_unscored, n_invalid, n_mismatch = map(int, row)
+                    (
+                        n_scored,
+                        n_unscored,
+                        n_invalid,
+                        n_mismatch,
+                        n_source_mismatch,
+                    ) = map(int, row)
 
                     metrics.update({
                         f"{label}_scored_rows": n_scored,
                         f"{label}_unscored_rows": n_unscored,
                         f"{label}_invalid_scores": n_invalid,
                         f"{label}_score_availability_mismatches": n_mismatch,
+                        f"{label}_score_source_mismatches": n_source_mismatch,
                     })
 
                     record(
                         f"{label}_deviation_score_valid",
                         n_invalid == 0
                         and n_mismatch == 0
+                        and n_source_mismatch == 0
                         and n_scored + n_unscored == n_rows,
                         (
                             f"Invalid {label} deviation scores: "
                             f"{n_invalid:,} invalid, "
-                            f"{n_mismatch:,} availability mismatches"
+                            f"{n_mismatch:,} availability mismatches, "
+                            f"{n_source_mismatch:,} source mismatches"
                         ),
                     )
 
