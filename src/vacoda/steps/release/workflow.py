@@ -278,7 +278,6 @@ def run_release_workflow(
             title=WORKFLOW_STEPS[5],
             runner=lambda: build_release_report(
                 cfg=cfg,
-                quantity_col=quantity_col,
                 standard_path=published_standard_path,
                 enriched_path=published_enriched_path,
                 audit_path=audit_path,
