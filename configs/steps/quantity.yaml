@@ -81,7 +81,7 @@ quantity:
     # impute missing quantities for records that have a reported value but no reported quantity.
     # min_reference_rows is the minimum number of reference rows required to perform imputation from HS6 code pool.
     imputation:
-      min_reference_rows: 30
+      min_reference_rows: 10
 
   # --------------------------------------------------------------------
   # Diagnostics

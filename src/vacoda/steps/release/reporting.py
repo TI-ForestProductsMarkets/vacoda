@@ -324,7 +324,6 @@ def _plot_residual_profile(distributions: list[dict[str, Any]], path: Path) -> b
 def build_release_report(
     *,
     cfg: ReleaseConfig,
-    quantity_col: str,
     standard_path: Path,
     enriched_path: Path,
     audit_path: Path,
@@ -469,13 +468,25 @@ def build_release_report(
         _plot_journey(journey, figure_paths["journey"])
         _plot_annual_coverage(annual, figure_paths["annual_coverage"])
         residual_figure = _plot_residual_profile(sidecars["distributions"], figure_paths["residual_profile"])
+        if not residual_figure:
+            figure_paths["residual_profile"].unlink(missing_ok=True)
+
         _plot_annual_trade(annual_trade, figure_paths["annual_trade"])
         _plot_country_trade(country_trade, figure_paths["country_trade"])
         _plot_product_trade(product_trade, figure_paths["product_trade"])
+
+        if force:
+            hs4_base = figure_paths["product_trade_hs4"]
+
+            for old_path in hs4_base.parent.glob(
+                f"{hs4_base.stem}_part*{hs4_base.suffix}"
+            ):
+                old_path.unlink()
+
         hs4_figure_paths = _plot_hs4_trade(
-                            product_trade,
-                            figure_paths["product_trade_hs4"],
-                        )
+            product_trade,
+            figure_paths["product_trade_hs4"],
+        )
 
         n_checks = len(checks)
         
@@ -491,9 +502,6 @@ def build_release_report(
             f"**Years:** {cfg.scope.min_year}–{cfg.scope.max_year}  ",
             "**Generated (UTC):** "
             + datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            f"**Published · Audit passed** | `{run_id}` | {cfg.scope.target_hs} | "
-            f"{cfg.scope.min_year}–{cfg.scope.max_year}",
-            f"Run `{run_id}` · Generated {datetime.now(timezone.utc).isoformat(timespec='seconds')} UTC",
             "", 
             "__TOC__", 
             "",
@@ -523,37 +531,22 @@ def build_release_report(
             "",
             "**Column definitions**",
             "",
-            "- **Year:** Calendar year associated with the bilateral trade observations.",
+            "- **Year:** Calendar year associated with bilateral trade observations.",
             "",
-            "- **Observed quantity:** Records containing a reconciled quantity in kilograms.",
+            "- **Bilateral rows:** Published observations identified by year, "
+            "exporter, importer, and product code (`target_cmd`).",
             "",
-            "- **Predicted quantity:** Records containing a model-predicted quantity in kilograms.",
+            "- **Observed quantity:** Records with an available reconciled trade quantity in kilograms.",
             "",
-            "- **Observed value:** Records containing a reconciled trade value in constant USD.",
+            "- **Predicted quantity:** Records with a model-predicted quantity in kilograms.",
             "",
-            "- **Predicted value:** Records containing a model-predicted trade value in constant USD.",
+            "- **Observed value:** Records with an available reconciled trade value in constant USD.",
             "",
-            "- **Bilateral rows:** Total number of published observations for the corresponding year. "
-            "Each observation represents a unique combination of year, exporting country, importing country, "
-            "and product code (`target_cmd`). These counts describe the final bilateral population, "
-            "not the original source records.",
-            "",
-            "- **Reconciled trade quantity:** Number of bilateral observations with "
-            "an available reconciled quantity "
-            f"(published as `trade_quantity_kg`; upstream source: `{quantity_col}`). "
-            "This is a reconciliation-derived estimate, not an independently "
-            "verified physical shipment weight.",
-            "- **Reconciled trade value:** Number of bilateral observations with an available reconciled nominal trade value "
-            "(`trade_value_reconciled`). This measures the availability of reconciled monetary values, "
-            "not inflation-adjusted values in constant USD.",
-            "",
-            "- **Model predictions:** Number of bilateral observations for which "
-            "Validation generated a model-predicted quantity. Predictions include "
-            "the selected Embedding MLP and the fallback model. Both "
-            "Standard and Enriched Release datasets preserve these predictions.",
+            "- **Predicted value:** Records with a model-predicted trade value in constant USD.",
             "",
             "**Important:** These columns describe overlapping populations and must not be added together. "
-            "Neither synchronized quantities nor model predictions represent independently verified physical weights.",
+            "Reconciled quantities and model predictions do not constitute "
+            "independently verified physical shipment measurements.",
             "",
             *_table(
                 [
@@ -576,6 +569,11 @@ def build_release_report(
                     for r in annual
                 ],
             ),
+            "",
+            "**Important**: Observed and predicted values describe overlapping, but not "
+            "identical, populations. Quantity predictions may be available "
+            "even where reconciled quantities are missing. Value predictions "
+            "depend on their own input-availability conditions.",
             "",
             "",
             "## 2. Availability and Missingness", 
@@ -647,20 +645,39 @@ def build_release_report(
                 ],
             ),
             "",
-            "Deviation scores are inherited from Validation's calibrated "
-            "residual distributions. Release does not recalculate them.",
+            "Deviation scores range from 0 to 1 and measure how unusual an observed "
+            "quantity or value is relative to its model prediction. "
+            "Scores are calculated using two-sided empirical residual distributions, "
+            "calibrated separately for each prediction model and against observations "
+            "with similar predicted magnitudes.",
+            "",
+            "Scores near 0 indicate typical agreement with the model prediction, "
+            "while scores near 1 indicate unusually large deviations in either direction. "
+            "Quantity and value are assessed separately.",
+            "",
+            "Scores and model identities are inherited from Validation; "
+            "Release preserves them without recalculation.",
             "",
             "### 3.4 Prediction discrepancy",
             "",
             "The distribution summarizes absolute logarithmic differences "
             "between observed and predicted quantities where both are available.",
             "",
-            markdown_image(
-                "Absolute log quantity residual profile (P05–P95)",
-                figure_paths["residual_profile"],
-                document_path=report_path,
+            *(
+                [
+                    markdown_image(
+                        "Absolute log quantity residual profile (P05–P95)",
+                        figure_paths["residual_profile"],
+                        document_path=report_path,
+                    ),
+                    "",
+                ]
+                if residual_figure
+                else [
+                    "_No paired observed and predicted quantity residuals are available._",
+                    "",
+                ]
             ),
-            "",
             "## 4. Exploring the Published Data", 
             "",
             "### 4.1 Trade evolution", 
@@ -704,7 +721,7 @@ def build_release_report(
             "**All HS2 product groups**",
             "",
             markdown_image(
-                "Top 10 HS2 chapters by constant-USD trade value",
+                "All HS2 chapters by constant-USD trade value",
                 figure_paths["product_trade"],
                 document_path=report_path,
             ),
@@ -724,17 +741,6 @@ def build_release_report(
                 )
                 for i in range(0, len(hs4_figure_paths), 4)
             ],
-            "",
-            *(
-                [
-                    markdown_image(
-                        "HS4 product groups — Final part",
-                        hs4_figure_paths[-1],
-                        document_path=report_path,
-                    )
-                ]
-                if len(hs4_figure_paths) % 2 else []
-            ),
             "",
             "",
             "### 4.4 Feature distributions", 
@@ -785,35 +791,26 @@ def build_release_report(
             "",
             "## 6. Interpretation and Limitations",
             "",
-            "VACODA combines harmonized trade observations, bilateral "
-            "reconciliation, model-based quantity and value predictions, "
-            "and calibrated plausibility assessments.",
+            "- VACODA combines harmonized trade observations, bilateral reconciliation, "
+            "model-based quantity and value predictions, and calibrated plausibility assessments.",
             "",
-            "Observed quantities and values represent reconciled trade evidence. "
-            "Model predictions provide additional statistical estimates; neither "
-            "should be interpreted as independently verified shipment measurements.",
+            "- Observed quantities and values represent reconciled trade evidence, while "
+            "model predictions provide additional statistical estimates. Neither constitutes "
+            "independently verified shipment measurements.",
             "",
-            "Quantity and value deviations are assessed separately using "
-            "calibrated residual distributions. Higher deviation scores "
-            "indicate more unusual observations relative to their reference distributions.",
+            "- Quantity and value deviations are assessed separately using model-specific "
+            "empirical residual distributions. Higher scores indicate observations that "
+            "are more unusual relative to their respective reference distributions.",
             "",
-            "Missing deviation scores indicate that a score was not available "
-            "for the corresponding observation. Release preserves these missing "
-            "values without assigning an artificial classification.",
+            "- Missing deviation scores indicate that an assessment was unavailable. "
+            "Release preserves these missing values without assigning an artificial classification.",
             "",
-            "Model identities and deviation scores are preserved from Validation. "
-            "Release does not select models, retrain them, or recalculate scores.",
+            "- Model identities, predictions, and deviation scores are inherited from Validation. "
+            "Release does not select or retrain models, or recalculate predictions or scores.",
             "",
-            "Observations without sufficient evidence for assessment are "
-            "reported as not assessed. Missing predictions and observed "
-            "values remain distinguishable in the published datasets.",
-            "",
-            "Model identities are preserved in the published data. Release "
-            "does not select models, retrain them, or recalculate plausibility bounds.",
-            "",
-            "Detailed methodology and model evaluation remain documented "
-            "in the upstream Validation reports. The Release audit establishes "
-            "technical publication integrity, not ground-truth accuracy.",
+            "- Detailed methodology and model evaluation remain documented in the upstream "
+            "Validation reports. The Release audit establishes technical publication integrity, "
+            "not ground-truth accuracy.",
             "",
             "## Appendix — Technical Reference", 
             "",
@@ -879,10 +876,25 @@ def build_release_report(
             "output_path": report_path, 
             "report_path": report_path,
             "latest_report_path": latest_report_path,
-            "figure_paths": [path for key, path in figure_paths.items()
-                             if key != "residual_profile" or residual_figure],
-            "figures": {key: path for key, path in figure_paths.items()
-                        if key != "residual_profile" or residual_figure},
+            "figure_paths": [
+                path
+                for key, path in figure_paths.items()
+                if key != "product_trade_hs4"
+                and (key != "residual_profile" or residual_figure)
+            ] + hs4_figure_paths,
+
+            "figures": {
+                **{
+                    key: path
+                    for key, path in figure_paths.items()
+                    if key != "product_trade_hs4"
+                    and (key != "residual_profile" or residual_figure)
+                },
+                **{
+                    f"product_trade_hs4_part{i}": path
+                    for i, path in enumerate(hs4_figure_paths, start=1)
+                },
+            },
             "decision": decision, 
             "audit_passed": True,
             "n_rows": int(overall["standard_rows"]),

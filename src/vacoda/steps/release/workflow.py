@@ -255,6 +255,8 @@ def run_release_workflow(
                     **source_paths,
                     "validation_prepared": prepared_path,
                     "validation_inference": inference_path,
+                    "validation_plausibility": plausibility_path,
+
                 },
                 force=force,
                 checkpoint_dir=checkpoint_dir,
@@ -269,7 +271,7 @@ def run_release_workflow(
         )
 
         # ==================================================================
-        # Step 6 — Write Release report (descriptive, not approval authority)
+        # Step 6 — Write Release report 
         # ==================================================================
         report_result = run_step(
             logger=logger,

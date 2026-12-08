@@ -1,8 +1,6 @@
 from pathlib import Path
 from collections import Counter
 
-from matplotlib.pyplot import title
-
 # Internal name: (unit, definition)
 VARIABLES = {
     "year": ("Year", "Calendar year of the bilateral trade observation."),
@@ -12,7 +10,6 @@ VARIABLES = {
     "trade_value_reconciled": ("Nominal USD", "Bilateral trade value reconciled from exporter and importer reports."),
     "quantity_value_weighted_kg": ("kg", "Bilateral trade quantity obtained through VACODA's quantity synchronization method."),
     "model_prediction_quantity_kg": ("kg", "Model-predicted bilateral trade quantity"),
-
     "export_value_fob": ("Nominal USD", "Exporter-reported trade value on a free-on-board basis."),
     "import_value_cif": ("Nominal USD", "Importer-reported trade value including cost, insurance, and freight."),
     "import_value_fob_corrected": ("Nominal USD", "Importer trade value converted to an estimated FOB-equivalent value."),
@@ -54,16 +51,17 @@ VARIABLES = {
 
     "imputation_method": ("Category", "Method used to impute the reconciled trade value, where applicable. Preserved from Validation Prepared."),
     
-    "product_year_median_unit_value": ("USD/kg", "Median product unit-value reference calculated from the configured reference window."),
-    "product_year_log_unit_value_mad": ("Log-scale", "Median absolute deviation of log unit values around the product reference."),
+    "product_year_median_unit_value": ("Nominal USD/kg", "Median product unit value calculated from the configured reference window."),
+
+    "product_year_log_unit_value_mad": ("Log-scale", "Median absolute deviation of log unit values from their reference median."),
     "unit_value_reference_observations": ("Count", "Number of observations contributing to the unit-value reference."),
     "trade_sync_uv_usd_per_kg": ("Nominal USD/kg", "Reconciled nominal trade value divided by synchronized trade quantity."),
     "model_uv_usd_per_kg": ("Nominal USD/kg", "Reconciled nominal trade value divided by model-predicted quantity."),
     "trade_sync_uv_mad_distance": ("MAD units", "Absolute log distance between trade unit value and its reference, divided by reference log-UV MAD."),
     "model_uv_mad_distance": ("MAD units", "Absolute log distance between model unit value and its reference, divided by reference log-UV MAD."),
 
-    "training_selected": ("Boolean", "Whether the observation was selected for model training."),
-    "model_input_valid": ("Boolean", "Whether the required model inputs are usable."),
+    "training_selected": ("Boolean", "Whether the observation was selected for quantity-model training."),
+    "model_input_valid": ("Boolean", "Whether the required inputs for quantity-model prediction are valid."),
     "quantity_log_residual": ("Log-scale", "Signed difference log(observed quantity) − log(predicted quantity). Positive values indicate observed quantities exceed predictions."),
     "quantity_abs_log_residual": ("Log-scale", "Absolute value of the signed quantity log residual."),
     "exporter_seen": ("Boolean", "Whether the exporter was represented during model fitting."),
@@ -203,32 +201,6 @@ VARIABLE_GROUPS = {
     ),
 }
 
-RECONCILIATION_CATEGORIES = {
-    "reconciliation_status": {
-        "bilateral_reconciled":
-            "Both reporting sides provide usable FOB-basis values; reliability-weighted reconciliation is applied.",
-        "bilateral_reconciled_import_implicit_zero":
-            "Exporter FOB value is usable; importer reports other imports that year but no value for this bilateral product. An implicit zero is used for the importer.",
-        "bilateral_reconciled_export_implicit_zero":
-            "Importer FOB-equivalent value is usable; exporter reports other exports that year but no value for this bilateral product. An implicit zero is used for the exporter.",
-        "export_only":
-            "Only the export-side FOB value is usable and is retained when unmatched flows are permitted.",
-        "import_only":
-            "Only the import-side FOB-equivalent value is usable and is retained when unmatched flows are permitted.",
-        "not_eligible":
-            "No eligible bilateral reconciliation or permitted unilateral retention is available.",
-    },
-    "reconciliation_method_applied": {
-        "reliability_weighted":
-            "Reports are combined using annual country-direction reliability weights, including the 0.10 importer-weight adjustment.",
-        "export_report_retained":
-            "The exporter FOB value is retained without bilateral averaging.",
-        "import_report_retained":
-            "The importer FOB-equivalent value is retained without bilateral averaging.",
-        "no_usable_fob_basis_value":
-            "No usable FOB-basis reconciliation result is available.",
-    },
-}
 
 CATEGORY_EXPLANATIONS = {
     "2. Exporter and importer evidence": {
@@ -289,6 +261,21 @@ def write_data_dictionary(
     if missing:
         raise ValueError(f"Missing variable definitions: {sorted(missing)}")
 
+    public_columns = [
+        public_names.get(column, column)
+        for column in columns
+    ]
+
+    duplicates = [
+        name for name, count in Counter(public_columns).items()
+        if count > 1
+    ]
+
+    if duplicates:
+        raise ValueError(
+            f"Duplicate public column names: {duplicates}"
+        )
+    
     def make_table(fields):
         lines = [
             "| Variable | Unit / Type | Definition |",
@@ -385,29 +372,8 @@ def write_data_dictionary(
                     "",
                 ])
 
-            for field in fields:
-                categories = RECONCILIATION_CATEGORIES.get(field)
-
-                if categories is None:
-                    continue
-
-                public_name = public_names.get(field, field)
-
+            if heading == "3. Reliability-weighted reconciliation":
                 lines.extend([
-                    f"#### `{public_name}`",
-                    "",
-                    "| Stored value | Interpretation |",
-                    "|---|---|",
-                ])
-
-                for value, meaning in categories.items():
-                    lines.append(f"| `{value}` | {meaning} |")
-
-                lines.append("")
-
-            if heading == "3. Value reconciliation":
-                lines.extend([
-                    "### 3.2 Calculation",
                     "",
                     "### Reliability-weighted calculation",
                     "",
