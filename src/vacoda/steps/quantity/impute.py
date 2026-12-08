@@ -40,6 +40,12 @@ def impute_missing_quantities(
     method = "hs6_year_flow_median_unit_value"
     temporal_method = "hs6_flow_temporal_median_unit_value"
     opposite_method = "hs6_adjusted_opposite_flow_median_unit_value"
+    logger.info(
+        "Imputing missing synchronized_quantity_kg using %s "
+        "(min_reference_rows=%s)",
+        method,
+        min_reference_rows,
+    )
 
     with TemporaryDirectory(dir=output_path.parent) as temp_dir:
         staged_path = Path(temp_dir) / output_path.name
@@ -59,8 +65,7 @@ def impute_missing_quantities(
                                 - LN(synchronized_quantity_kg)
                                 AS log_unit_value
                         FROM read_parquet({input_sql})
-                        WHERE flow_code IN ('M', 'X')
-                        AND isfinite(synchronized_quantity_kg)
+                        WHERE isfinite(synchronized_quantity_kg)
                         AND synchronized_quantity_kg > 0
                         AND is_synchronized_quantity_estimated IS FALSE
                         AND CAST(is_reported AS BOOLEAN) IS TRUE
@@ -255,20 +260,30 @@ def impute_missing_quantities(
                             * EXCLUDE (selected_log_uv),
 
                             CASE
-                                WHEN isfinite(
-                                    EXP(
+                                WHEN isfinite(primary_value_hs_synced)
+                                AND primary_value_hs_synced > 0
+                                AND isfinite(selected_log_uv)
+                                AND NOT COALESCE(
+                                    isfinite(synchronized_quantity_kg)
+                                    AND synchronized_quantity_kg > 0,
+                                    FALSE
+                                )
+                                THEN CASE
+                                    WHEN isfinite(
+                                        EXP(
+                                            LN(primary_value_hs_synced)
+                                            - selected_log_uv
+                                        )
+                                    )
+                                    AND EXP(
+                                        LN(primary_value_hs_synced)
+                                        - selected_log_uv
+                                    ) > 0
+                                    THEN EXP(
                                         LN(primary_value_hs_synced)
                                         - selected_log_uv
                                     )
-                                )
-                                AND EXP(
-                                    LN(primary_value_hs_synced)
-                                    - selected_log_uv
-                                ) > 0
-                                THEN EXP(
-                                    LN(primary_value_hs_synced)
-                                    - selected_log_uv
-                                )
+                                END
                             END AS quantity_imputed_kg
 
                         FROM candidates
@@ -345,6 +360,8 @@ def impute_missing_quantities(
                                 OR synchronized_quantity_kg IS DISTINCT FROM
                                     quantity_imputed_kg
                                 OR is_synchronized_quantity_estimated IS NOT TRUE
+                                OR quantity_imputation_method IS NULL
+                                OR quantity_imputation_reference_count IS NULL
                                 OR quantity_imputation_method NOT IN (
                                     '{method}',
                                     '{temporal_method}',
@@ -359,6 +376,16 @@ def impute_missing_quantities(
                 FROM read_parquet({staged_sql})
             """).fetchone()
 
+            method_counts = con.execute(f"""
+                SELECT
+                    quantity_imputation_method,
+                    COUNT(*) AS rows
+                FROM read_parquet({staged_sql})
+                WHERE quantity_imputed_kg IS NOT NULL
+                GROUP BY quantity_imputation_method
+                ORDER BY rows DESC
+            """).fetchall()
+
         if input_rows == 0 or output_rows != input_rows or invalid_rows:
             raise RuntimeError(
                 "Quantity imputation output failed checks "
@@ -366,16 +393,6 @@ def impute_missing_quantities(
                 f"invalid rows={invalid_rows:,})."
             )
 
-        method_counts = con.execute(f"""
-            SELECT
-                quantity_imputation_method,
-                COUNT(*) AS rows
-            FROM read_parquet({staged_sql})
-            WHERE quantity_imputed_kg IS NOT NULL
-            GROUP BY quantity_imputation_method
-            ORDER BY rows DESC
-        """).fetchall()
-        
         staged_path.replace(output_path)
 
     logger.info("Quantity rows imputed: %s", f"{imputed_rows:,}")
