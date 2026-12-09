@@ -30,7 +30,6 @@ from vacoda.steps.validation.diagnostics import  build_diagnostics
 from vacoda.steps.validation.audit_inference import audit_validation_inference
 from vacoda.steps.validation.plausibility import build_plausibility
 from vacoda.steps.validation.reporting import build_validation_report
-from vacoda.utils import logger
 from vacoda.utils.artifacts import (
     require_artifact,
     require_enabled_products,

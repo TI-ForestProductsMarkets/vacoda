@@ -9,7 +9,7 @@ VARIABLES = {
     "target_cmd": ("Code", "Six-digit Harmonized System commodity code."),
     "trade_value_reconciled": ("Nominal USD", "Bilateral trade value reconciled from exporter and importer reports."),
     "quantity_value_weighted_kg": ("kg", "Bilateral trade quantity obtained through VACODA's quantity synchronization method."),
-    "model_prediction_quantity_kg": ("kg", "Model-predicted bilateral trade quantity"),
+    "model_prediction_quantity_kg": ("kg", "Model-predicted bilateral trade quantity, expressed in kilograms."),
     "export_value_fob": ("Nominal USD", "Exporter-reported trade value on a free-on-board basis."),
     "import_value_cif": ("Nominal USD", "Importer-reported trade value including cost, insurance, and freight."),
     "import_value_fob_corrected": ("Nominal USD", "Importer trade value converted to an estimated FOB-equivalent value."),
@@ -21,11 +21,14 @@ VARIABLES = {
     "trade_value_reconciled_constant_usd": ("Constant USD", "Observed reconciled bilateral trade value, adjusted to {reference_year} USD."),
     "cif_fob_factor_applied": ("Ratio", "Factor applied for CIF-to-FOB value adjustment."),
     "cif_fob_factor_applied_source": (
-                                        "Category",
-                                        "Evidence used to estimate the CIF-to-FOB factor."
-                                        "<br>**Direct-Factor:** Directly reported CIF and FOB values."
-                                        "<br>**Mirror-Factor:** Supplementary bilateral observations with agreeing quantities; never used alone."
-                                    ),
+        "Category",
+        "Source of the CIF/FOB conversion factor applied to the "
+        "import-side trade value."
+        "<br>**model_estimated:** Factor estimated using direct CIF/FOB "
+        "evidence, with eligible mirror observations providing supplementary evidence."
+        "<br>**imputed:** Missing factor filled through the subsequent "
+        "CIF/FOB imputation procedure."
+    ),
     "reconciliation_status": ("Category", 
                               "Status of the bilateral trade-value reconciliation."
                                "<br>The categories are:"
@@ -49,8 +52,11 @@ VARIABLES = {
     "trade_synced_quantity_status": ("Category", "Status of bilateral quantity synchronization."),
     "quantity_availability_case": ("Category", "Availability of usable export-side and import-side quantity evidence."),
 
-    "imputation_method": ("Category", "Method used to impute the reconciled trade value, where applicable. Preserved from Validation Prepared."),
-    
+    "imputation_method": (
+        "Category",
+        "Method used to estimate a missing CIF/FOB conversion factor "
+        "for calculating the corrected import-side FOB value, where applicable."
+    ),    
     "product_year_median_unit_value": ("Nominal USD/kg", "Median product unit value calculated from the configured reference window."),
 
     "product_year_log_unit_value_mad": ("Log-scale", "Median absolute deviation of log unit values from their reference median."),
@@ -61,9 +67,9 @@ VARIABLES = {
     "model_uv_mad_distance": ("MAD units", "Absolute log distance between model unit value and its reference, divided by reference log-UV MAD."),
 
     "training_selected": ("Boolean", "Whether the observation was selected for quantity-model training."),
-    "model_input_valid": ("Boolean", "Whether the required inputs for quantity-model prediction are valid."),
-    "quantity_log_residual": ("Log-scale", "Signed difference log(observed quantity) − log(predicted quantity). Positive values indicate observed quantities exceed predictions."),
-    "quantity_abs_log_residual": ("Log-scale", "Absolute value of the signed quantity log residual."),
+    "model_input_valid": ("Boolean", "Whether the observation satisfies the input-validity requirements for the primary quantity-prediction model. This flag describes input eligibility, not which model ultimately generated the prediction; model identity is recorded separately in model_quantity"),
+    "quantity_log_residual": ("Log-scale", "Signed logarithmic discrepancy between observed and model-predicted quantity, defined as ln(Q_obs / Q_pred), where both quantities are positive. Positive values indicate that the observed quantity exceeds the model prediction; negative values indicate that it falls below the prediction."),
+    "quantity_abs_log_residual": ("Log-scale", "Absolute logarithmic quantity discrepancy, defined as |ln(Q_obs / Q_pred)|. Measures the magnitude of disagreement independently of direction; zero indicates agreement. The corresponding multiplicative discrepancy factor is exp(quantity_abs_log_residual)."),
     "exporter_seen": ("Boolean", "Whether the exporter was represented during model fitting."),
     "importer_seen": ("Boolean", "Whether the importer was represented during model fitting."),
     "hs6_seen": ("Boolean", "Whether the HS6 category was represented during model fitting."),
@@ -80,7 +86,7 @@ VARIABLES = {
     ),
     "quantity_reconciled_kg": (
         "kg",
-        "Observed bilateral trade quantity after VACODA quantity synchronization and reconciliation.",
+        "Reconciled bilateral trade quantity derived from reporting-side evidence, potentially including estimated or imputed quantities.",
     ),
     "model_prediction_value": (
         "Constant USD",
@@ -236,6 +242,20 @@ CATEGORY_EXPLANATIONS = {
 
             "unavailable":
                 "No usable kilogram evidence was available.",
+
+            "mixed": "Multiple quantity sources were combined during aggregation",
+            "hs6_year_flow_median_unit_value":
+                "Missing quantity estimated using the median unit value "
+                "for the same HS6 product, year, and trade flow.",
+
+            "hs6_flow_temporal_median_unit_value":
+                "Missing quantity estimated using the median unit value "
+                "for the same HS6 product and trade flow from nearby years.",
+
+            "hs6_adjusted_opposite_flow_median_unit_value":
+                "Missing quantity estimated using the median unit value "
+                "for the same HS6 product and year from the opposite trade flow, "
+                "adjusted for differences between import and export unit values.",
         },
         "note": (
             "VACODA first prioritizes exact agreement among reported kilogram "

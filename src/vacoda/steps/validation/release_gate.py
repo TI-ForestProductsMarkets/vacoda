@@ -321,6 +321,15 @@ def evaluate_release_readiness(
                 if missing:
                     raise ValueError(f"Missing inference fields: {sorted(missing)}")
                 has_imputation = "imputation_method" in _columns(con, paths["inference"])
+
+
+                # Historical metric name retained for compatibility.
+                # "n_imputed_value_rows" counts observations with an imputed
+                # CIF/FOB conversion factor, identified by a non-NULL
+                # imputation_method. It does not count Quantity imputations
+                # or independently imputed trade values.
+                # Public-facing reporting may use the clearer name
+                # "n_imputed_cif_fob_factor_rows".
                 imputed_sql = (
                     "COUNT(*) FILTER (WHERE imputation_method IS NOT NULL)"
                     if has_imputation else "NULL::BIGINT"
