@@ -21,6 +21,19 @@ from vacoda.steps.release.build_release import PUBLIC_COLUMN_NAMES
 # Sidecars are intentionally separate from the original overall/year table so
 # existing report consumers remain compatible. 
 
+VALUE_ABS_LOG_RESIDUAL_SQL = """
+    CASE
+        WHEN isfinite(trade_value_reconciled_constant_usd)
+         AND trade_value_reconciled_constant_usd > 0
+         AND isfinite(model_prediction_value)
+         AND model_prediction_value > 0
+        THEN ABS(
+            LN(trade_value_reconciled_constant_usd)
+            - LN(model_prediction_value)
+        )
+    END
+"""
+
 _STAGE_ORDER = (
     "ingestion",
     "hs_sync",
@@ -239,6 +252,7 @@ def _build_exploration_sidecars(
         "trade_sync_uv_usd_per_kg",
         "model_uv_usd_per_kg",
         "quantity_abs_log_residual",
+        "value_abs_log_residual"
     )
 
     available_columns = {
@@ -246,7 +260,8 @@ def _build_exploration_sidecars(
             "DESCRIBE SELECT * FROM enriched_release"
         ).fetchall()
     }
-    missing_columns = set(measures) - available_columns
+    derived_measures = {"value_abs_log_residual"}
+    missing_columns = set(measures) - available_columns - derived_measures
     if missing_columns:
         raise RuntimeError(
             f"Release exploration missing columns: {sorted(missing_columns)}"
@@ -254,12 +269,18 @@ def _build_exploration_sidecars(
 
     distribution_queries = []
     for measure in measures:
-        value = f"TRY_CAST({measure} AS DOUBLE)"
+        value = (
+            f"({VALUE_ABS_LOG_RESIDUAL_SQL})"
+            if measure == "value_abs_log_residual"
+            else f"TRY_CAST({measure} AS DOUBLE)"
+        )
         comparison = ">=" if measure in {
             "quantity_abs_log_residual",
+            "value_abs_log_residual",
             "quantity_deviation_score",
             "value_deviation_score",
         } else ">"
+
         condition = f"{value} {comparison} 0 AND isfinite({value})"
         distribution_queries.append(f"""
             SELECT
@@ -553,13 +574,17 @@ def _build_sidecars(
         "trade_sync_uv_usd_per_kg",
         "model_uv_usd_per_kg",
         "quantity_abs_log_residual",
+        "value_abs_log_residual",
     )
 
     dist = []
     for field in distribution_fields:
-        if field not in ecols:
-            continue
-        value = f"TRY_CAST({field} AS DOUBLE)"
+        if field == "value_abs_log_residual":
+            value = f"({VALUE_ABS_LOG_RESIDUAL_SQL})"
+        else:
+            if field not in ecols:
+                continue
+            value = f"TRY_CAST({field} AS DOUBLE)"
         dist.append(f"""
             SELECT '{field}' AS field, CASE WHEN GROUPING(year)=1
                   THEN 'all_years' ELSE 'year' END AS period_type,
@@ -575,6 +600,7 @@ def _build_sidecars(
             FROM enriched_release
             WHERE {value} {">=" if field in {
                 "quantity_abs_log_residual",
+                "value_abs_log_residual",
                 "quantity_deviation_score",
                 "value_deviation_score",
             } else ">"} 0

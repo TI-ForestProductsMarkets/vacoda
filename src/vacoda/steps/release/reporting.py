@@ -10,7 +10,7 @@ from pathlib import Path
 from time import perf_counter
 from typing import Any
 import shutil
-
+import pandas as pd
 import duckdb
 import matplotlib
 matplotlib.use("Agg")
@@ -18,7 +18,7 @@ import matplotlib.pyplot as plt
 
 from vacoda.config.paths import get_figure_dir
 from vacoda.config.steps.release import ReleaseConfig
-from vacoda.utils.display import get_symbols
+from vacoda.utils.display import get_symbols, get_table_figure_layout
 from vacoda.utils.markdown import insert_markdown_toc, markdown_image
 from vacoda.utils.sql import sql_literal
 from vacoda.visualization.relationships import plot_figure_pair, plot_figure_row
@@ -56,6 +56,7 @@ STAGE_SUMMARIES = {
     "cif_fob": ("Account for the CIF/FOB distinction in bilateral trade values."),
     "trade_sync": ("Reconcile bilateral trade values and quantities."),
     "value": ("Prepare the reconciled trade values in constant USD."),
+    "validation_prepared": ("Prepare eligible and consistent observations for Validation."),
     "validation_inference": ("Generate model-based quantity and value predictions."),
     "validation_plausibility": ("Calculate quantity and value deviation scores using calibrated residual distributions."),
     "release_enriched": ("Publish audited quantity and value assessments."),
@@ -76,6 +77,7 @@ FIELD_LABELS = {
     "trade_sync_uv_usd_per_kg": "Observed unit value (USD/kg)",
     "model_uv_usd_per_kg": "Model unit value (USD/kg)",
     "quantity_abs_log_residual": "Absolute log quantity residual",
+    "value_abs_log_residual": "Absolute log value residual",
 }
 
 REASON_LABELS = {
@@ -301,22 +303,86 @@ def _plot_hs4_trade(
 
     return paths
 
-def _plot_residual_profile(distributions: list[dict[str, Any]], path: Path) -> bool:
-    match = next((r for r in distributions if r["period_type"] == "all_years"
-                  and r["field"] == "quantity_abs_log_residual"), None)
-    if not match or not match["usable_rows"]:
+
+def _plot_prediction_profile(
+    profile: dict[str, Any],
+    path: Path,
+    *,
+    measurement: str,
+    kind: str,
+) -> bool:
+    """Render diagnostics-computed percentiles; do not recalculate statistics."""
+    import math
+
+    if kind not in {"residual", "score"}:
+        raise ValueError(f"Unknown prediction profile kind: {kind}")
+    if not profile or not profile.get("usable_rows"):
         return False
-    vals = [float(match[key]) for key in ("p05", "p25", "median", "p75", "p95")]
-    fig, ax = plt.subplots(figsize=(6, 3))
-    ax.hlines(0, vals[0], vals[-1], linewidth=2)
-    ax.hlines(0, vals[1], vals[3], linewidth=9)
-    ax.plot(vals[2], 0, "o", markersize=9, label="Median")
-    ax.plot([vals[0], vals[-1]], [0, 0], "|", markersize=17)
+
+    p05, p25, p50, p75, p95 = (
+        float(profile[key]) for key in ("p05", "p25", "median", "p75", "p95")
+    )
+    if not all(math.isfinite(x) for x in (p05, p25, p50, p75, p95)):
+        raise ValueError(f"Non-finite {measurement} {kind} percentiles")
+    if not 0 <= p05 <= p25 <= p50 <= p75 <= p95:
+        raise ValueError(f"Out-of-order {measurement} {kind} percentiles")
+
+    is_residual = kind == "residual"
+    if not is_residual and p95 > 1:
+        raise ValueError(f"Deviation scores must be within [0, 1]: {measurement}")
+
+    fig, ax = plt.subplots(figsize=(7, 3.5))
+
+    # P05–P95: middle 90%; P25–P75: interquartile range.
+    ax.hlines(0, p05, p95, color="#9AA6B2", linewidth=3, zorder=1)
+    ax.hlines(0, p25, p75, color="#2878B5", linewidth=13, zorder=2)
+    ax.scatter([p50], [0], color="#173F6B", s=100, zorder=4)
+    ax.scatter(
+        [p05, p95], [0, 0], marker="|", color="#D97732",
+        s=300, linewidths=2, zorder=3,
+    )
+
+    percentiles = (
+        (p05, "P05", -0.55),
+        (p25, "P25", 0.40),
+        (p50, "Median", -0.55),
+        (p75, "P75", 0.40),
+        (p95, "P95", -0.55),
+    )
+    for value, label, y_text in percentiles:
+        if is_residual:
+            factor = math.exp(value)
+            detail = f"{value:.2f} (×{factor:.2f})"
+        else:
+            detail = f"{value:.2f}"
+        ax.annotate(
+            f"{label}\n{detail}", xy=(value, 0), xytext=(value, y_text),
+            ha="center", va="center", fontsize=9,
+            arrowprops=dict(arrowstyle="-", color="#ADB5BD", linewidth=0.8),
+        )
+
+    ax.set_ylim(-0.9, 0.75)
+    ax.set_xlim(0, max(p95 * 1.15, 0.1) if is_residual else 1)
     ax.set_yticks([])
-    ax.set_xlabel("Absolute log residual (paired observed vs model quantity)")
-    ax.set_xlim(left=0)
-    ax.grid(axis="x", alpha=0.2)
-    ax.legend(loc="upper right")
+
+    if is_residual:
+        symbol = "Q" if measurement == "Quantity" else "V"
+        ax.set_title(f"{measurement} — absolute log residual", fontsize=12, pad=16)
+        ax.set_xlabel(rf"$|\ln({symbol}_{{obs}}/{symbol}_{{pred}})|$")
+        note = (
+            "P05–P95: middle 90%  |  P25–P75: middle 50%  |  "
+            "×: multiplicative discrepancy"
+        )
+    else:
+        ax.set_title(f"{measurement} — calibrated deviation score", fontsize=12, pad=16)
+        ax.set_xlabel("Deviation score (0 = central, 1 = extreme)")
+        note = "P05–P95: middle 90%  |  P25–P75: middle 50%"
+
+    ax.grid(axis="x", alpha=0.15)
+    for spine in ("left", "right", "top"):
+        ax.spines[spine].set_visible(False)
+    fig.text(0.5, 0.01, note, ha="center", fontsize=8, color="#666666")
+    fig.subplots_adjust(bottom=0.25, top=0.82)
     _save(fig, path)
     return True
 
@@ -368,7 +434,10 @@ def build_release_report(
     figure_paths = {
         "journey": figure_dir / f"{run_id}_processing_journey.png",
         "annual_coverage": figure_dir / f"{run_id}_annual_coverage.png",
-        "residual_profile": figure_dir / f"{run_id}_residual_profile.png",
+        "quantity_residual": figure_dir / f"{run_id}_quantity_residual.png",
+        "quantity_score": figure_dir / f"{run_id}_quantity_score.png",
+        "value_residual": figure_dir / f"{run_id}_value_residual.png",
+        "value_score": figure_dir / f"{run_id}_value_score.png",
         "annual_trade": figure_dir / f"{run_id}_annual_trade.png",
         "country_trade": figure_dir / f"{run_id}_country_trade.png",
         "product_trade": figure_dir / f"{run_id}_product_trade.png",
@@ -467,9 +536,28 @@ def build_release_report(
 
         _plot_journey(journey, figure_paths["journey"])
         _plot_annual_coverage(annual, figure_paths["annual_coverage"])
-        residual_figure = _plot_residual_profile(sidecars["distributions"], figure_paths["residual_profile"])
-        if not residual_figure:
-            figure_paths["residual_profile"].unlink(missing_ok=True)
+        # Percentiles come exclusively from the diagnostics distributions sidecar.
+        dist_by_field = {r["field"]: r for r in dist}
+        profile_specs = {
+            "quantity_residual": ("quantity_abs_log_residual", "Quantity", "residual"),
+            "quantity_score": ("quantity_deviation_score", "Quantity", "score"),
+            "value_residual": ("value_abs_log_residual", "Value", "residual"),
+            "value_score": ("value_deviation_score", "Value", "score"),
+        }
+        profile_figures = {}
+        for key, (field, measurement, kind) in profile_specs.items():
+            profile = dist_by_field.get(field)
+            if profile is None:
+                raise RuntimeError(f"Release diagnostics missing distribution: {field}")
+            created = _plot_prediction_profile(
+                profile,
+                figure_paths[key],
+                measurement=measurement,
+                kind=kind,
+            )
+            if not created:
+                raise RuntimeError(f"No usable Release observations for: {field}")
+            profile_figures[key] = created
 
         _plot_annual_trade(annual_trade, figure_paths["annual_trade"])
         _plot_country_trade(country_trade, figure_paths["country_trade"])
@@ -578,15 +666,30 @@ def build_release_report(
             "",
             "## 2. Availability and Missingness", 
             "",
-            "### 2.1 Final dataset coverage", 
+            "### 2.1 Final dataset coverage",
             "",
-            *_table(["Measure", "Usable", "Missing", "Invalid", "Coverage"], [
-                (label, _fmt(r["usable"]), _fmt(r["missing"]),
-                 _fmt(r["nonpositive_or_invalid"]), f'{r["coverage_pct"]:.2f}%')
-                for label, r in final_coverage
-            ]), 
-            "",
-            markdown_image("Annual data availability", figure_paths["annual_coverage"], document_path=report_path), 
+            get_table_figure_layout(
+                pd.DataFrame(
+                    [
+                        {
+                            "Measure": label,
+                            "Usable": _fmt(r["usable"]),
+                            "Missing": _fmt(r["missing"]),
+                            "Invalid": _fmt(r["nonpositive_or_invalid"]),
+                            "Coverage": f'{r["coverage_pct"]:.2f}%',
+                        }
+                        for label, r in final_coverage
+                    ]
+                ),
+                markdown_image(
+                    "Annual data availability",
+                    figure_paths["annual_coverage"],
+                    document_path=report_path,
+                    width=600,
+                    height=300,
+                ),
+                table_width=42,
+            ),
             "",
             "### 2.2 Missing reconciled trade values", 
             "",
@@ -658,47 +761,87 @@ def build_release_report(
             "Scores and model identities are inherited from Validation; "
             "Release preserves them without recalculation.",
             "",
-            "### 3.4 Prediction discrepancy",
+            "### 3.4 Prediction discrepancy and calibrated deviation",
             "",
-            "The distribution summarizes absolute logarithmic differences "
-            "between observed and predicted quantities where both are available.",
+            "**Quantity assessment**",
             "",
-            *(
-                [
-                    markdown_image(
-                        "Absolute log quantity residual profile (P05–P95)",
-                        figure_paths["residual_profile"],
-                        document_path=report_path,
-                    ),
-                    "",
-                ]
-                if residual_figure
-                else [
-                    "_No paired observed and predicted quantity residuals are available._",
-                    "",
-                ]
+            "- The absolute log residual is defined as `|ln(Q_obs / Q_pred)|`, where Q is quantity in kilograms. "
+            "It describes the magnitude of the multiplicative discrepancy. "
+            "- The deviation score measures how unusual the signed residual is "
+            "relative to the corresponding model-specific calibrated reference distribution.",
+            "",
+            plot_figure_pair(
+                markdown_image(
+                    "Absolute log quantity residual",
+                    figure_paths["quantity_residual"],
+                    document_path=report_path,
+                    width=600,
+                    height=300,
+                ),
+                markdown_image(
+                    "Quantity deviation score",
+                    figure_paths["quantity_score"],
+                    document_path=report_path,
+                    width=600,
+                    height=300
+                ),
             ),
+            "",
+            "**Value assessment**",
+            "",
+            "- The absolute log residual is defined as `|ln(V_obs / V_pred)|`, where V is trade value in constant USD. "
+            "- The calibrated value deviation score assesses the extremeness "
+            "of the signed residual relative to comparable model predictions.",
+            "",
+            plot_figure_pair(
+                markdown_image(
+                    "Absolute log value residual",
+                    figure_paths["value_residual"],
+                    document_path=report_path,
+                    width=600,
+                    height=300
+                ),
+                markdown_image(
+                    "Value deviation score",
+                    figure_paths["value_score"],
+                    document_path=report_path,
+                    width=600,
+                    height=300
+                ),
+            ),
+            "",
+            "**Interpretation:** Absolute log residuals measure the magnitude "
+            "of prediction discrepancies. Deviation scores are calibrated "
+            "assessments on a 0–1 scale; they are not prediction accuracy percentages. "
+            "Near-zero scores indicate central residuals, while scores near one "
+            "indicate unusually extreme residuals.",
+            "",
             "## 4. Exploring the Published Data", 
             "",
-            "### 4.1 Trade evolution", 
+            "### 4.1 Trade evolution",
             "",
-            markdown_image(
-                "Annual trade value in constant USD",
-                figure_paths["annual_trade"],
-                document_path=report_path,
-            ), 
-            "",
-            *_table(
-                ["Year", "Observations", "Trade value (USD bn)"],
-                [
-                    (
-                        _fmt(r["year"], year=True),
-                        _fmt(r["rows"]),
-                        _fmt(float(r["total_trade_value_constant_usd"] or 0) / 1e9),
-                    )
-                    for r in annual_trade
-                ],
-            ), 
+            get_table_figure_layout(
+                pd.DataFrame(
+                    [
+                        {
+                            "Year": _fmt(r["year"], year=True),
+                            "Observations": _fmt(r["rows"]),
+                            "Trade value (USD bn)": _fmt(
+                                float(r["total_trade_value_constant_usd"] or 0) / 1e9
+                            ),
+                        }
+                        for r in annual_trade
+                    ]
+                ),
+                markdown_image(
+                    "Annual trade value in constant USD",
+                    figure_paths["annual_trade"],
+                    document_path=report_path,
+                    width=700,
+                    height=420,
+                ),
+                table_width=38,
+            ),
             "",
             "_Annual totals reflect the published product and country coverage; "
             "changes are not necessarily changes in total world trade._", 
@@ -880,7 +1023,7 @@ def build_release_report(
                 path
                 for key, path in figure_paths.items()
                 if key != "product_trade_hs4"
-                and (key != "residual_profile" or residual_figure)
+                and (key not in profile_figures or profile_figures[key])
             ] + hs4_figure_paths,
 
             "figures": {
@@ -888,7 +1031,7 @@ def build_release_report(
                     key: path
                     for key, path in figure_paths.items()
                     if key != "product_trade_hs4"
-                    and (key != "residual_profile" or residual_figure)
+                    and (key not in profile_figures or profile_figures[key])
                 },
                 **{
                     f"product_trade_hs4_part{i}": path
