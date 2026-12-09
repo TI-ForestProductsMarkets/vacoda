@@ -46,6 +46,10 @@ def impute_missing_quantities(
         method,
         min_reference_rows,
     )
+    logger.info("input_path", input_path)
+    logger.info("output_path", output_path)
+    logger.info("threads", int(cfg.engine.threads))
+
 
     with TemporaryDirectory(dir=output_path.parent) as temp_dir:
         staged_path = Path(temp_dir) / output_path.name
@@ -53,6 +57,28 @@ def impute_missing_quantities(
 
         with duckdb.connect() as con:
             con.execute(f"SET threads = {int(cfg.engine.threads)}")
+
+            input_rows, missing_before_rows, eligible_before_rows = con.execute(f"""
+                SELECT
+                    COUNT(*) AS input_rows,
+                    COUNT(*) FILTER (
+                        WHERE NOT COALESCE(
+                            isfinite(synchronized_quantity_kg)
+                            AND synchronized_quantity_kg > 0,
+                            FALSE
+                        )
+                    ) AS missing_before_rows,
+                    COUNT(*) FILTER (
+                        WHERE NOT COALESCE(
+                            isfinite(synchronized_quantity_kg)
+                            AND synchronized_quantity_kg > 0,
+                            FALSE
+                        )
+                        AND isfinite(primary_value_hs_synced)
+                        AND primary_value_hs_synced > 0
+                    ) AS eligible_before_rows
+                FROM read_parquet({input_sql})
+            """).fetchone()
 
             con.execute(f"""
                 COPY (
@@ -331,10 +357,6 @@ def impute_missing_quantities(
                 ) TO {staged_sql} (FORMAT PARQUET, COMPRESSION ZSTD)
             """)
 
-            input_rows = con.execute(
-                f"SELECT COUNT(*) FROM read_parquet({input_sql})"
-            ).fetchone()[0]
-
             output_rows, imputed_rows, missing_rows, invalid_rows = con.execute(f"""
                 SELECT
                     COUNT(*),
@@ -376,6 +398,19 @@ def impute_missing_quantities(
                 FROM read_parquet({staged_sql})
             """).fetchone()
 
+            unresolved_eligible_rows = con.execute(f"""
+                SELECT COUNT(*)
+                FROM read_parquet({staged_sql})
+                WHERE isfinite(primary_value_hs_synced)
+                AND primary_value_hs_synced > 0
+                AND NOT COALESCE(
+                    isfinite(synchronized_quantity_kg_before_imputation)
+                    AND synchronized_quantity_kg_before_imputation > 0,
+                    FALSE
+                )
+                AND quantity_imputed_kg IS NULL
+            """).fetchone()[0]
+
             method_counts = con.execute(f"""
                 SELECT
                     quantity_imputation_method,
@@ -395,14 +430,27 @@ def impute_missing_quantities(
 
         staged_path.replace(output_path)
 
+    logger.info(
+        "Quantity imputation input profile: total_rows=%s, missing_before=%s, eligible_before=%s",
+        f"{input_rows:,}",
+        f"{missing_before_rows:,}",
+        f"{eligible_before_rows:,}",
+    )
     logger.info("Quantity rows imputed: %s", f"{imputed_rows:,}")
+    logger.info(
+        "Quantity rows with valid trade value but unresolved kg: %s",
+        f"{unresolved_eligible_rows:,}",
+    )
     logger.info("Quantity rows still without usable kg: %s", f"{missing_rows:,}")
     for imputation_method, count in method_counts:
+        share = (count / imputed_rows * 100.0) if imputed_rows else 0.0
         logger.info(
-            "Quantity imputation method %s: %s rows",
+            "Quantity imputation method %s: %s rows (%.3f%%)",
             imputation_method,
             f"{count:,}",
+            share,
         )
+    logger.info("output path: %s", output_path)
 
     return {
         "status": "completed",

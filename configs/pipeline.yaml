@@ -39,7 +39,7 @@ scope:
 
 engine:
   name: "duckdb"
-  threads: 32
+  threads: 48
 
 steps:
   ingestion:
