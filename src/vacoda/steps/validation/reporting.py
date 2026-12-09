@@ -5152,7 +5152,7 @@ def build_validation_report(
             "The quantity-trained model weights are not transferred.", "",
             "### 8.2. Model comparison and selection", "",
             "Embedding MLP and Histogram Gradient Boosting were compared "
-            "on the reserved 2024 selection partition. These are held-out "
+            "on the reserved year selection partition (example: 2024 in case of max_year:2025). These are held-out "
             "model-selection results, not production-fit accuracy measures.", "",
             _markdown_table(value_comparison_display), "",
             f"**Selected value model:** {_model_definition(selected_value_name)} "

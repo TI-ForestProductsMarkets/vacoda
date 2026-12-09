@@ -28,9 +28,9 @@ from vacoda.steps.hs_sync.coverage import (
     get_target_hs_missing_mappings,
     build_target_hs_mapping_interpretation_report,
     build_target_hs_mapping_interpretation_display_report,
+    build_trade_source_pair_summary
 )
 
-from vacoda.steps.hs_sync.harvard.diagnostics import build_trade_source_pair_summary
 from vacoda.config.paths import rel_path
 from vacoda.io.reports import TextReport, write_text_report
 from vacoda.io.writer import write_csv, write_parquet

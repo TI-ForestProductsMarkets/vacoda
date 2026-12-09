@@ -172,7 +172,7 @@ def _build_step_decisions(
                 )
 
                 if reusable and step_name == "release":
-                    if not _release_publication_complete(plan):
+                    if not _release_publication_complete(plan, cfg=cfg):
                         reusable = False
                         checkpoint_reason = "Release publication is incomplete"
 
@@ -244,16 +244,28 @@ def _build_step_decisions(
 
     return decisions
 
-def _release_publication_complete(plan: StepPlan) -> bool:
-    publication_dir = plan.output_path.parent
+def _release_publication_complete(
+    plan: StepPlan,
+    *,
+    cfg: PipelineConfig,
+) -> bool:
+    release_cfg = ReleaseConfig.from_yaml(
+        cfg.steps["release"].config,
+        scope=cfg.scope,
+        engine=cfg.engine,
+    )
 
+    publication_dir = plan.output_path.parent
     standard_path = plan.output_path
 
     enriched_path = standard_path.with_name(
         f"{standard_path.stem}_enriched{standard_path.suffix}"
     )
 
-    diagnostics_dir = publication_dir / "diagnostics"
+    diagnostics_path = release_cfg.product_path(
+        "diagnostics",
+        release_id=publication_dir.name,
+    )
 
     required = (
         standard_path,
@@ -261,7 +273,7 @@ def _release_publication_complete(plan: StepPlan) -> bool:
         standard_path.with_suffix(".metadata.json"),
         enriched_path.with_suffix(".metadata.json"),
         plan.audit_path,
-        diagnostics_dir / "target_h5_diagnostics.parquet",
+        diagnostics_path,
     )
 
     return all(
