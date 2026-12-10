@@ -30,6 +30,7 @@ SIDECARS = (
     "availability",
     "model_usage",
     "missing_reasons",
+    "missing_observations",
     "distributions",
     "annual_trade",
     "country_trade",
@@ -480,7 +481,20 @@ def build_release_report(
                 r["year"],
             ),
         )
+
+        ## missing reasons
         reasons = sorted(sidecars["missing_reasons"], key=lambda r: (-r["rows"], r["reason"]))
+
+        ## missing observations
+        missing_observations = sorted(
+        sidecars["missing_observations"],
+        key=lambda r: (
+                    r["year"],
+                    str(r["exporter"]),
+                    str(r["reporter"]),
+                    str(r["hs6"]),
+                ),
+        )
         dist = [r for r in sidecars["distributions"] if r["period_type"] == "all_years"]
         annual_trade = sorted(sidecars["annual_trade"], key=lambda r: r["year"])
         country_trade = sidecars["country_trade"]
@@ -632,10 +646,6 @@ def build_release_report(
             "",
             "- **Predicted value:** Records with a model-predicted trade value in constant USD.",
             "",
-            "**Important:** These columns describe overlapping populations and must not be added together. "
-            "Reconciled quantities and model predictions do not constitute "
-            "independently verified physical shipment measurements.",
-            "",
             *_table(
                 [
                     "Year",
@@ -658,11 +668,8 @@ def build_release_report(
                 ],
             ),
             "",
-            "**Important**: Observed and predicted values describe overlapping, but not "
-            "identical, populations. Quantity predictions may be available "
-            "even where reconciled quantities are missing. Value predictions "
-            "depend on their own input-availability conditions.",
-            "",
+            "**Important:** Reconciled quantities and model predictions do not constitute "
+            "independently verified physical shipment measurements.",
             "",
             "## 2. Availability and Missingness", 
             "",
@@ -691,15 +698,65 @@ def build_release_report(
                 table_width=42,
             ),
             "",
-            "### 2.2 Missing reconciled trade values", 
+            "### 2.2 Missing reconciled trade values",
             "",
-            *_table(["Observed CIF/FOB evidence", "Rows"], [
-                (REASON_LABELS.get(r["reason"], r["reason"].replace("_", " ")),
-                 _fmt(r["rows"])) for r in reasons
-            ]), 
+            *_table(
+                ["Observed CIF/FOB evidence", "Rows"],
+                [
+                    (
+                        REASON_LABELS.get(
+                            r["reason"],
+                            r["reason"].replace("_", " "),
+                        ),
+                        _fmt(r["rows"]),
+                    )
+                    for r in reasons
+                ],
+            ),
             "",
-            "_Evidence categories describe observed values, not established causes of missing factors._", 
-            "",
+            *(
+                [
+                    "**Individual observations with missing values**",
+                    "",
+                    *_table(
+                        [
+                            "Year",
+                            "Exporter",
+                            "Reporter",
+                            "HS6",
+                            "Export FOB (USD)",
+                            "Import CIF (USD)",
+                            "Export quantity (kg)",
+                            "Import quantity (kg)",
+                        ],
+                        [
+                            (
+                                str(r["year"]),
+                                str(r["exporter"]),
+                                str(r["reporter"]),
+                                str(r["hs6"]),
+                                "—" if r["export_value_fob"] is None
+                                    else str(r["export_value_fob"]),
+                                "—" if r["import_value_cif"] is None
+                                    else str(r["import_value_cif"]),
+                                "—" if r["export_quantity_kg"] is None
+                                    else str(r["export_quantity_kg"]),
+                                "—" if r["import_quantity_kg"] is None
+                                    else str(r["import_quantity_kg"]),
+                            )
+                            for r in missing_observations
+                        ],
+                    ),
+                    "",
+                    "_A dash indicates missing source evidence; zero is a "
+                    "reported zero value. Observations without a usable "
+                    "FOB-basis trade value cannot be reconciled, leaving "
+                    "their model inputs and predictions unavailable._",
+                    "",
+                ]
+                if missing_observations
+                else []
+            ),
             "## 3. Model Predictions and Plausibility",
             "",
             "### 3.1 Prediction coverage",
@@ -982,9 +1039,6 @@ def build_release_report(
             f"The enriched dataset contains all {len(cfg.schema.standard)} standard columns "
             f"plus {len(cfg.schema.enriched_additional)} additional columns "
             f"({len(cfg.schema.enriched)} columns in total).",
-            "",
-            "_Release diagnostics describe the published data; the upstream Release audit authorized publication._", 
-            "",
         ]
         missing_stages = [r["stage"] for r in journey if r["stage_status"] != "read"]
         if missing_stages:

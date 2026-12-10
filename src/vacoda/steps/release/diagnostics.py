@@ -53,6 +53,7 @@ def _sidecar_paths(main_path: Path) -> dict[str, Path]:
         "availability",
         "model_usage",
         "missing_reasons",
+        "missing_observations",
         "distributions",
         "annual_trade",
         "country_trade",
@@ -563,6 +564,46 @@ def _build_sidecars(
         con, reasons_query, sidecar_paths["missing_reasons"]
     )
 
+
+    # 4b. Individual observations with missing reconciled
+    #     trade values, quantities, or model predictions.
+
+    missing_observations_sql = """
+        SELECT
+            year,
+            exporter_iso AS exporter,
+            importer_iso AS reporter,
+            target_cmd AS hs6,
+
+            export_value_fob,
+            import_value_cif,
+
+            export_quantity_kg,
+            import_quantity_kg,
+
+            reconciliation_status,
+            reconciliation_method
+
+        FROM enriched_release
+
+        WHERE
+            quantity_reconciled_kg IS NULL
+            OR trade_value_reconciled_constant_usd IS NULL
+            OR model_prediction_quantity_kg IS NULL
+            OR model_prediction_value IS NULL
+
+        ORDER BY
+            year,
+            exporter_iso,
+            importer_iso,
+            target_cmd
+    """
+
+    temps["missing_observations"] = _write_frame(
+        con,
+        missing_observations_sql,
+        sidecar_paths["missing_observations"],
+    )
     # 5. Compact long-form quantiles for plots; positive finite values only.
     distribution_fields = (
         "quantity_reconciled_kg",
@@ -944,6 +985,7 @@ def build_release_diagnostics(
             "missing_reasons_path": sidecar_paths["missing_reasons"],
             "distributions_path": sidecar_paths["distributions"],
             "model_usage_path": sidecar_paths["model_usage"],
+            "missing_observations_path": sidecar_paths["missing_observations"],
             "n_observed_quantity_rows": int(n_observed_quantity),
             "n_predicted_quantity_rows": int(n_predicted_quantity),
             "n_observed_value_rows": int(n_observed_value),
