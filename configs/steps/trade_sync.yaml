@@ -111,23 +111,11 @@ trade_sync:
 
   diagnostics:
 
-    value_bands_usd:
-      - 10000
-      - 100000
-      - 1000000
-      - 10000000
-
     # Do not change observations where both sides already agree closely.
     agreement_tolerance:
       enabled: true
       relative_difference: 0.05
 
-    reconciliation_statuses:
-      - "bilateral_reconciled"
-      - "import_only"
-      - "export_only"
-      - "already_aligned"
-      - "not_eligible"
 
   # --------------------------------------------------------------------
   # Logging

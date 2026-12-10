@@ -602,51 +602,20 @@ class TradeSyncMethodConfig:
 
 @dataclass(frozen=True)
 class TradeSyncDiagnosticsConfig:
-    value_bands_usd: tuple[float, ...]
     agreement_tolerance: TradeSyncAgreementToleranceConfig
-    reconciliation_statuses: tuple[str, ...]
 
     @classmethod
     def from_dict(
         cls,
         cfg: dict[str, Any],
     ) -> "TradeSyncDiagnosticsConfig":
-        statuses = _require_str_list(
-            cfg.get("reconciliation_statuses"),
-            key=(
-                "trade_sync.diagnostics."
-                "reconciliation_statuses"
-            ),
-        )
-
-        allowed = {
-            "bilateral_reconciled",
-            "import_only",
-            "export_only",
-            "already_aligned",
-            "not_eligible",
-        }
-
-        unknown = sorted(set(statuses) - allowed)
-        if unknown:
-            raise ValueError(
-                "Unknown trade_sync reconciliation statuses: "
-                + ", ".join(unknown)
-            )
-
         return cls(
-            value_bands_usd=_require_float_list(
-                cfg.get("value_bands_usd"),
-                key="trade_sync.diagnostics.value_bands_usd",
-                min_value=0.0,
-            ),
             agreement_tolerance=TradeSyncAgreementToleranceConfig.from_dict(
                 require_dict(
                     cfg.get("agreement_tolerance"),
                     key="trade_sync.diagnostics.agreement_tolerance",
                 )
             ),
-            reconciliation_statuses=statuses,
         )
 
 
