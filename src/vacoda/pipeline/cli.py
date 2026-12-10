@@ -16,12 +16,6 @@ def parse_args() -> argparse.Namespace:
     )
 
     parser.add_argument(
-        "--force-run-all",
-        action="store_true",
-        help="Run all enabled steps even if valid checkpoints exist.",
-    )
-
-    parser.add_argument(
         "--no-confirm",
         action="store_true",
         help="Run without interactive confirmation.",
@@ -62,7 +56,6 @@ def main() -> None:
     args = parse_args()
 
     run_pipeline(
-        force_run_all=args.force_run_all if args.force_run_all else None,
         require_confirmation=False if args.no_confirm else None,
         target_hs=args.target_hs,
         min_year=args.min_year,

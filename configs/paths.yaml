@@ -19,10 +19,6 @@ output:
   reports: "{output.root}/reports"
   manifests: "{output.root}/manifests"
 
-slurm:
-  root: "{storage_root}/slurm"
-  reports: "{slurm.root}/output/reports"
-
 metadata:
   root: "{data.references}/metadata"
   hs_version: "{metadata.root}/hs_version.parquet"
