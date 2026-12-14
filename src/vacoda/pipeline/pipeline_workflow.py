@@ -582,7 +582,9 @@ def _build_hs_sync_plan(
     # Mapping/reference files are currently covered indirectly by hs_sync.yaml
     # and by the final audit. Later, add a mapping file-tree fingerprint here
     # if your HsSyncConfig exposes the normalized mapping directory cleanly.
-    mapping_files = cfg.raw_mapping_file_paths()
+    from vacoda.steps.hs_sync.mapping import discover_mapping_specs
+    specs = discover_mapping_specs(raw_dir=cfg.comtrade_hs_correlation_raw_dir(), target_hs=cfg.scope.target_hs, )
+    mapping_files = [ cfg.comtrade_hs_correlation_raw_dir() / spec.raw_filename for spec in specs]
 
     if not mapping_files:
         raise ValueError("No raw HS mapping files found in hs_sync config.")

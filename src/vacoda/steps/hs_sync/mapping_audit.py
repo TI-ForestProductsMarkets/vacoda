@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import pandas as pd
-
+from vacoda.steps.hs_sync.mapping import discover_mapping_specs
 from vacoda.io.reports import write_text_report
 from vacoda.utils.logger import get_logger
 
@@ -83,41 +83,34 @@ class MappingExpectation:
     direction_reversed: bool
 
 
-EXPECTED_MAPPINGS: dict[str, MappingExpectation] = {
-    "H2_to_H5": MappingExpectation(
-        mapping_key="H2_to_H5",
-        source_hs="H2",
-        target_hs="H5",
-        source_system="HS2002",
-        target_system="HS2017",
-        direction_reversed=True,
-    ),
-    "H3_to_H5": MappingExpectation(
-        mapping_key="H3_to_H5",
-        source_hs="H3",
-        target_hs="H5",
-        source_system="HS2007",
-        target_system="HS2017",
-        direction_reversed=True,
-    ),
-    "H4_to_H5": MappingExpectation(
-        mapping_key="H4_to_H5",
-        source_hs="H4",
-        target_hs="H5",
-        source_system="HS2012",
-        target_system="HS2017",
-        direction_reversed=True,
-    ),
-    "H6_to_H5": MappingExpectation(
-        mapping_key="H6_to_H5",
-        source_hs="H6",
-        target_hs="H5",
-        source_system="HS2022",
-        target_system="HS2017",
-        direction_reversed=False,
-    ),
-}
+def build_mapping_expectations(
+    cfg: "HsSyncConfig",
+) -> dict[str, MappingExpectation]:
+    """Build audit expectations from actual UNSD workbook specifications."""
 
+    specs = discover_mapping_specs(
+        raw_dir=cfg.comtrade_hs_correlation_raw_dir(),
+        target_hs=cfg.target_hs,
+    )
+
+    expectations = {}
+
+    for spec in specs:
+        key = (
+            f"{spec.normalized_source_hs}"
+            f"_to_{spec.normalized_target_hs}"
+        )
+
+        expectations[key] = MappingExpectation(
+            mapping_key=key,
+            source_hs=spec.normalized_source_hs,
+            target_hs=spec.normalized_target_hs,
+            source_system=spec.normalized_source_system,
+            target_system=spec.normalized_target_system,
+            direction_reversed=spec.reverse_direction,
+        )
+
+    return expectations
 
 def _as_bool_series(series: pd.Series) -> pd.Series:
     """
@@ -389,8 +382,22 @@ def _audit_relationship_reversal(
         )
 
     tmp = df[["relationship_original", "Relationship"]].copy()
-    tmp["relationship_original"] = tmp["relationship_original"].astype(str).str.strip()
-    tmp["Relationship"] = tmp["Relationship"].astype(str).str.strip()
+  
+    def normalize_labels(series: pd.Series) -> pd.Series:
+        return (
+            series.astype(str)
+            .str.strip()
+            .str.lower()
+            .str.replace(r"\s+to\s+", ":", regex=True)
+            .str.replace(r"\s*:\s*", ":", regex=True)
+        )
+
+    tmp["relationship_original"] = normalize_labels(
+        tmp["relationship_original"]
+    )
+    tmp["Relationship"] = normalize_labels(
+        tmp["Relationship"]
+    )
 
     if expectation.direction_reversed:
         tmp["expected_relationship"] = tmp["relationship_original"].map(
@@ -1185,9 +1192,12 @@ def build_comtrade_mapping_audit_report(
     parts.append("## Relationship label vs actual cardinality")
     parts.append("")
     parts.append(
-        "This recomputes mapping cardinality from source/target codes and "
-        "compares it with the normalized relationship labels. Differences "
-        "should be inspected, especially before allocation."
+        "Mapping directions are validated against the original UNSD "
+        "workbook specifications. Where a correspondence is reversed, "
+        "relationship labels must be transformed as follows: "
+        "1:1→1:1, n:1→1:n, 1:n→n:1, n:n→n:n. "
+        "Mappings retaining their original direction must preserve "
+        "their relationship classifications."
     )
     parts.append("")
     parts.append(_df_to_markdown(cardinality_audit))
@@ -1259,6 +1269,7 @@ def run_comtrade_mapping_audit(
     """
 
     mapping_files = cfg.coverage_mapping_files()
+    expectations = build_mapping_expectations(cfg)
 
     mapping_schema_parts: list[pd.DataFrame] = []
     metadata_parts: list[pd.DataFrame] = []
@@ -1268,7 +1279,9 @@ def run_comtrade_mapping_audit(
 
     for mapping_key, path in mapping_files.items():
         df = _read_csv_if_exists(path)
-        expectation = EXPECTED_MAPPINGS.get(mapping_key)
+        expectation = expectations.get(mapping_key)
+        if expectation is None:
+            raise ValueError(f"No UNSD workbook expectation for {mapping_key}")
 
         mapping_schema_parts.append(
             _audit_mapping_schema(

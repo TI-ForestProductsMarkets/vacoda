@@ -12,6 +12,7 @@ dataclass objects used by workflow code.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -491,6 +492,62 @@ HS_REVISION_YEARS = {
 }
 
 
+def expected_hs_mapping_files(
+    raw_dir: Path,
+    target_hs: str,
+) -> dict[str, str]:
+    """Derive expected normalized filenames from raw UNSD workbooks."""
+
+    target = target_hs.upper()
+    target_year = HS_REVISION_YEARS[target]
+
+    year_to_hs = {
+        year: hs
+        for hs, year in HS_REVISION_YEARS.items()
+    }
+
+    files = {}
+
+    for path in sorted(raw_dir.iterdir()):
+        if path.suffix.lower() not in {".xls", ".xlsx"}:
+            continue
+
+        match = re.search(
+            r"HS\s*(\d{4})\s*to\s*HS\s*(\d{4})",
+            path.stem,
+            flags=re.IGNORECASE,
+        )
+
+        if match is None:
+            continue
+
+        year_a, year_b = match.groups()
+
+        if target_year not in (year_a, year_b):
+            continue
+
+        source_year = year_b if year_a == target_year else year_a
+        source_hs = year_to_hs.get(source_year)
+
+        if source_hs is None or source_hs == target:
+            continue
+
+        key = f"{source_hs}_to_{target}"
+        filename = f"from_HS{source_year}_to_HS{target_year}.csv"
+
+        if key in files:
+            raise ValueError(f"Duplicate raw mapping for {key}")
+
+        files[key] = filename
+
+    if not files:
+        raise FileNotFoundError(
+            f"No source workbooks found for target {target} in {raw_dir}"
+        )
+
+    return dict(sorted(files.items()))
+
+
 def discover_hs_mapping_files(
     mapping_dir: Path,
     target_hs: str,
@@ -562,8 +619,8 @@ class CoverageMappingsConfig:
             files=_string_dict(
                 cfg["files"],
                 key="coverage.mappings.files",
-            ) if "files" in cfg else discover_hs_mapping_files(
-                get_repo_references_dir() / cfg["subdir"],
+            ) if "files" in cfg else expected_hs_mapping_files(
+                (get_repo_references_dir() / cfg["subdir"]).parent / "raw",
                 target_hs,
             ),
             columns=CoverageMappingColumnsConfig.from_dict(

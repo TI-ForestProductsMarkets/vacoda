@@ -308,7 +308,7 @@ def build_observed_needs_mapping(
     Parameters
     ----------
     mapping_tables:
-        Dict from mapping key, e.g. H2_to_H5, to normalized mapping DataFrame.
+        Example: Dict from mapping key, e.g. H2_to_H5, to normalized mapping DataFrame.
 
     source_code_coverage:
         Coverage table with one row per observed source_hs/source_cmd.

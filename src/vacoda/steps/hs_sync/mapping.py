@@ -33,6 +33,8 @@ from logging import Logger
 
 import pandas as pd
 from vacoda.config.steps.hs_sync import HsSyncConfig
+import re
+from vacoda.config.steps.hs_sync import HS_REVISION_YEARS
 
 RELATIONSHIP_REVERSE = {
     "1:1": "1:1",
@@ -54,48 +56,90 @@ class MappingSpec:
     reverse_direction: bool
 
 
-MAPPING_SPECS: list[MappingSpec] = [
-    MappingSpec(
-        raw_filename="HS2017toHS2002ConversionAndCorrelationTables.xlsx",
-        raw_source_col="HS2017",
-        raw_target_col="HS2002",
-        normalized_source_hs="H2",
-        normalized_target_hs="H5",
-        normalized_source_system="HS2002",
-        normalized_target_system="HS2017",
-        reverse_direction=True,
-    ),
-    MappingSpec(
-        raw_filename="HS2017toHS2007ConversionAndCorrelationTables.xlsx",
-        raw_source_col="HS2017",
-        raw_target_col="HS2007",
-        normalized_source_hs="H3",
-        normalized_target_hs="H5",
-        normalized_source_system="HS2007",
-        normalized_target_system="HS2017",
-        reverse_direction=True,
-    ),
-    MappingSpec(
-        raw_filename="HS2017toHS2012ConversionAndCorrelationTables.xlsx",
-        raw_source_col="HS2017",
-        raw_target_col="HS2012",
-        normalized_source_hs="H4",
-        normalized_target_hs="H5",
-        normalized_source_system="HS2012",
-        normalized_target_system="HS2017",
-        reverse_direction=True,
-    ),
-    MappingSpec(
-        raw_filename="HS2022toHS2017ConversionAndCorrelationTables.xlsx",
-        raw_source_col="HS2022",
-        raw_target_col="HS2017",
-        normalized_source_hs="H6",
-        normalized_target_hs="H5",
-        normalized_source_system="HS2022",
-        normalized_target_system="HS2017",
-        reverse_direction=False,
-    ),
-]
+
+def discover_mapping_specs(
+    raw_dir: Path,
+    target_hs: str,
+) -> list[MappingSpec]:
+    """Discover direct UNSD correspondences for the target HS."""
+
+    target_hs = target_hs.upper()
+
+    if target_hs not in HS_REVISION_YEARS:
+        raise ValueError(f"Unsupported target HS: {target_hs}")
+
+    target_year = HS_REVISION_YEARS[target_hs]
+    year_to_hs = {
+        year: hs
+        for hs, year in HS_REVISION_YEARS.items()
+    }
+
+    specs = []
+    seen_sources = set()
+
+    for path in sorted(raw_dir.iterdir()):
+        if not path.is_file() or path.suffix.lower() not in {".xls", ".xlsx"}:
+            continue
+
+        match = re.search(
+            r"HS\s*(\d{4})\s*to\s*HS\s*(\d{4})",
+            path.stem,
+            flags=re.IGNORECASE,
+        )
+
+        if match is None:
+            continue
+
+        raw_source_year, raw_target_year = match.groups()
+
+        # Only direct correspondences involving the selected target.
+        if target_year not in (raw_source_year, raw_target_year):
+            continue
+
+        source_year = (
+            raw_target_year
+            if raw_source_year == target_year
+            else raw_source_year
+        )
+
+        source_hs = year_to_hs.get(source_year)
+        if source_hs is None or source_hs == target_hs:
+            continue
+
+        if source_hs in seen_sources:
+            raise ValueError(
+                f"Multiple raw workbooks found for {source_hs} → {target_hs}"
+            )
+
+        seen_sources.add(source_hs)
+
+        specs.append(
+            MappingSpec(
+                raw_filename=path.name,
+                raw_source_col=f"HS{raw_source_year}",
+                raw_target_col=f"HS{raw_target_year}",
+                normalized_source_hs=source_hs,
+                normalized_target_hs=target_hs,
+                normalized_source_system=f"HS{source_year}",
+                normalized_target_system=f"HS{target_year}",
+                reverse_direction=(raw_source_year == target_year),
+            )
+        )
+
+    if not specs:
+        raise FileNotFoundError(
+            f"No direct UNSD correspondence workbooks for "
+            f"{target_hs} found in {raw_dir}"
+        )
+
+    return sorted(
+        specs,
+        key=lambda spec: int(
+            spec.normalized_source_system.removeprefix("HS")
+        ),
+    )
+
+
 
 def _normalize_colname(value: object) -> str:
     """
@@ -168,21 +212,18 @@ def _find_header_row(raw: pd.DataFrame, required_columns: set[str]) -> int:
         + ", ".join(sorted(normalized_required))
     )
 
-def read_relationship_sheet(path: Path, spec: MappingSpec) -> pd.DataFrame:
-    """
-    Read sheet 2 from a UNSD conversion/correlation workbook.
 
-    Sheet 2 contains the relationship-aware table.
-    """
-    if not path.exists():
+def read_relationship_sheet(
+    path: Path,
+    spec: MappingSpec,
+) -> pd.DataFrame:
+    """Discover and read the relationship-aware UNSD worksheet."""
+
+    if not path.is_file():
         raise FileNotFoundError(f"Missing raw mapping file: {path}")
-
-    # sheet_name=1 means the second sheet.
-    raw = pd.read_excel(path, sheet_name=1, header=None, dtype=str)
 
     raw_source_col = _normalize_colname(spec.raw_source_col)
     raw_target_col = _normalize_colname(spec.raw_target_col)
-
 
     required_columns = {
         raw_source_col,
@@ -190,34 +231,50 @@ def read_relationship_sheet(path: Path, spec: MappingSpec) -> pd.DataFrame:
         "Relationship",
     }
 
-    header_row = _find_header_row(raw, required_columns)
+    with pd.ExcelFile(path) as workbook:
+        for sheet_name in workbook.sheet_names:
+            preview = pd.read_excel(
+                workbook,
+                sheet_name=sheet_name,
+                header=None,
+                dtype=str,
+            )
 
-    df = pd.read_excel(
-        path,
-        sheet_name=1,
-        header=header_row,
-        dtype=str,
+            try:
+                header_row = _find_header_row(
+                    preview,
+                    required_columns,
+                )
+            except ValueError:
+                continue
+
+            df = pd.read_excel(
+                workbook,
+                sheet_name=sheet_name,
+                header=header_row,
+                dtype=str,
+            )
+
+            df = df.rename(
+                columns={
+                    col: _normalize_colname(col)
+                    for col in df.columns
+                }
+            )
+
+            return df[
+                [
+                    raw_source_col,
+                    raw_target_col,
+                    "Relationship",
+                ]
+            ].copy()
+
+    raise ValueError(
+        f"No relationship-aware correlation worksheet found in "
+        f"{path.name}. Expected columns: "
+        f"{sorted(required_columns)}"
     )
-
-    df = df.rename(columns={col: _normalize_colname(col) for col in df.columns})
-
-    required_columns_normalized = {
-        _normalize_colname(col)
-        for col in required_columns
-    }
-
-    missing = required_columns_normalized - set(df.columns)
-
-    if missing:
-        raise ValueError(
-            f"{path.name}: missing required columns after reading sheet 2: "
-            + ", ".join(sorted(missing))
-        )
-
-    return df[[
-        raw_source_col,
-        raw_target_col,
-        "Relationship",]].copy()
 
 
 def normalize_mapping(df: pd.DataFrame, spec: MappingSpec) -> pd.DataFrame:
@@ -231,10 +288,21 @@ def normalize_mapping(df: pd.DataFrame, spec: MappingSpec) -> pd.DataFrame:
 
     df[raw_source] = df[raw_source].map(_clean_code)
     df[raw_target] = df[raw_target].map(_clean_code)
-    df["Relationship"] = df["Relationship"].astype(str).str.strip()
+    
+    df["Relationship"] = (df["Relationship"].astype(str).str.strip().str.lower().str.replace(r"\s+to\s+",":",regex=True,)
+        .str.replace(r"\s*:\s*",":", regex=True,))
 
     df = df.dropna(subset=[raw_source, raw_target])
-    df = df[df["Relationship"].isin(RELATIONSHIP_REVERSE)]
+    valid_relationships = set(RELATIONSHIP_REVERSE)
+
+    invalid = (df.loc[ ~df["Relationship"].isin(valid_relationships),"Relationship",]  .value_counts(dropna=False))
+
+    if not invalid.empty:
+        raise ValueError(
+            f"{spec.raw_filename}: unrecognized relationship values:\n"
+            f"{invalid.to_string()}"
+        )
+
 
     if spec.reverse_direction:
         source_cmd = df[raw_target]
@@ -291,18 +359,18 @@ def run_comtrade_mapping_preparation(
     normalized_dir = cfg.comtrade_hs_correlation_normalized_dir()
 
     normalized_dir.mkdir(parents=True, exist_ok=True)
-
+    specs = discover_mapping_specs(raw_dir=raw_dir,target_hs=cfg.scope.target_hs, )
 
     input_paths = {
         spec.raw_filename: raw_dir / spec.raw_filename
-        for spec in MAPPING_SPECS
+        for spec in specs
     }
 
     output_paths = {
         spec.raw_filename: (
             normalized_dir / output_filename(spec)
         )
-        for spec in MAPPING_SPECS
+        for spec in specs
     }
 
     for name, path in input_paths.items():
@@ -326,7 +394,7 @@ def run_comtrade_mapping_preparation(
 
     file_outputs: dict[str, dict[str, object]] = {}
 
-    for spec in MAPPING_SPECS:
+    for spec in specs:
         raw_path = raw_dir / spec.raw_filename
         out_path = normalized_dir / output_filename(spec)
 

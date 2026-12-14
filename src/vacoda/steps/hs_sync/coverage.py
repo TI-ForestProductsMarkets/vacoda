@@ -1031,16 +1031,16 @@ def build_target_hs_mapping_interpretation_display_report(
 
     meaning = {
         "Easy without weights": (
-            "Already H5, 1:1, or deterministic aggregation"
+            "Already in target HS, 1:1, or deterministic aggregation"
         ),
         "Needs weights": (
-            "Source code may split across multiple H5 targets"
+            "Source code may split across multiple target HS codes"
         ),
         "Unsupported source HS": (
-            "H2/H3 not covered by direct H4/H6 → H5 mappings"
+            "No correspondence file configured for this source HS revision"
         ),
         "Missing mapping": (
-            "Supported HS system, but no mapping found"
+            "Source HS is supported, but no mapping exists for this code"
         ),
     }
 
@@ -1584,6 +1584,36 @@ def build_target_hs_mapping_coverage(
         "conversion_need",
     ] = "unsupported_source_hs"
 
+    # Determine allocation requirements from actual source-to-target
+    # cardinality, rather than relying solely on UNSD relationship labels.
+    #
+    # An n:n relationship can still have only one target for a particular
+    # source code. In that case, conversion is deterministic.
+
+    n_targets = (
+        coverage.groupby(
+            ["source_hs", "source_cmd"],
+            dropna=False,
+        )["target_cmd"]
+        .transform("nunique")
+    )
+
+    mapped = (
+        coverage["relationship"].notna()
+        & coverage["source_hs"].ne(target_hs)
+    ).fillna(False)
+
+    coverage.loc[
+        mapped & n_targets.eq(1),
+        "conversion_need",
+    ] = "easy_without_weights"
+
+    coverage.loc[
+        mapped & n_targets.gt(1),
+        "conversion_need",
+    ] = "needs_weights"
+
+
     # For already target rows, target_cmd is the source code.
     coverage.loc[already_target, "target_cmd"] = coverage.loc[
         already_target,
@@ -1983,33 +2013,26 @@ def build_target_hs_mapping_interpretation_report(
     class_map = {
         "easy_without_weights": {
             "result_class": "Easy without weights",
-            "interpretation": (
-                "Already H5, 1:1, or deterministic aggregation"
-            ),
+            "interpretation": "Already in target HS, 1:1, or deterministic aggregation",
             "sort_order": 1,
         },
         "needs_weights": {
             "result_class": "Needs weights",
-            "interpretation": (
-                "Source code may split across multiple H5 targets"
-            ),
+            "interpretation": "Source code may split across multiple target HS codes",
             "sort_order": 2,
         },
         "unsupported_source_hs": {
             "result_class": "Unsupported source HS",
-            "interpretation": (
-                "H2/H3 not covered by direct H4/H6 → H5 mappings"
-            ),
+            "interpretation": "No correspondence file configured for this source HS revision",
             "sort_order": 3,
         },
         "missing": {
             "result_class": "Missing mapping",
-            "interpretation": (
-                "Supported source HS, but no H5 mapping was found"
-            ),
+            "interpretation": "Source HS is supported, but no mapping exists for this code",
             "sort_order": 4,
         },
     }
+
 
     rows: list[dict[str, object]] = []
 
