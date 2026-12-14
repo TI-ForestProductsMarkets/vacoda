@@ -31,15 +31,10 @@ coverage:
     format: "parquet"
 
   mappings:
+  # Mapping CSVs are discovered automatically for pipeline.scope.target_hs.
     stage: "references"
     references_root: "repo"
     subdir: "comtrade/hs_correlation_groups/normalized"
-
-    files:
-      H2_to_H5: "from_HS2002_to_HS2017.csv"
-      H3_to_H5: "from_HS2007_to_HS2017.csv"
-      H4_to_H5: "from_HS2012_to_HS2017.csv"
-      H6_to_H5: "from_HS2022_to_HS2017.csv"
 
     columns:
       source_cmd: "code.source"
@@ -80,48 +75,6 @@ coverage:
     options:
       unsupported_top_n: 30
       needs_weights_top_n: 10
-
-
-# ============================================================
-# 2. WEIGHT ALLOCATION
-# ============================================================
-
-weights:
-  enabled: true
-
-  strategy:
-    name: "equal_split"
-
-  input:
-    coverage_product: "source_code_coverage"
-    mappings: "coverage.mappings"
-    equal_split_product: "equal_split_weights"
-    complete_mapping_product: "complete_mapping_weights"
-
-  output:
-    stage: "interim"
-    subdir: "hs_sync/target_{target_hs_lower}/weights"
-
-  write:
-    csv: true
-    parquet: false
-    overwrite: true
-
-  products:
-    equal_split_weights:
-      enabled: true
-      filename: "target_{target_hs_lower}_equal_split_weights.csv"
-
-    complete_mapping_weights:
-      enabled: true
-      filename: "target_{target_hs_lower}_complete_mapping_weights.csv"
-
-  artifact:
-    kind: "manifest"
-    subdir: "hs_sync/target_{target_hs_lower}/weights"
-    equal_split_audit_filename: "target_{target_hs_lower}_equal_split_weights_audit.csv"
-    complete_weights_audit_filename: "target_{target_hs_lower}_complete_mapping_weights_audit.csv"
-
 
   products: 
 
@@ -243,6 +196,45 @@ weights:
       write: true
 
 
+# ============================================================
+# 2. WEIGHT ALLOCATION
+# ============================================================
+
+weights:
+  enabled: true
+
+  strategy:
+    name: "equal_split"
+
+  input:
+    coverage_product: "source_code_coverage"
+    mappings: "coverage.mappings"
+    equal_split_product: "equal_split_weights"
+    complete_mapping_product: "complete_mapping_weights"
+
+  output:
+    stage: "interim"
+    subdir: "hs_sync/target_{target_hs_lower}/weights"
+
+  write:
+    csv: true
+    parquet: false
+    overwrite: true
+
+  products:
+    equal_split_weights:
+      enabled: true
+      filename: "target_{target_hs_lower}_equal_split_weights.csv"
+
+    complete_mapping_weights:
+      enabled: true
+      filename: "target_{target_hs_lower}_complete_mapping_weights.csv"
+
+  artifact:
+    kind: "manifest"
+    subdir: "hs_sync/target_{target_hs_lower}/weights"
+    equal_split_audit_filename: "target_{target_hs_lower}_equal_split_weights_audit.csv"
+    complete_weights_audit_filename: "target_{target_hs_lower}_complete_mapping_weights_audit.csv"
 
 
 # ============================================================

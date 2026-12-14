@@ -395,7 +395,7 @@ def build_target_hs_mapping_coverage_artifact(
     report.line()
     report.line(
         f"For all {min_year}–{max_year} records, how much can be expressed "
-        f"in the {target_hs}/HS2017 target system without weights?"
+        f"in the {target_hs} target system without weights?"
     )
     report.line()
 

@@ -480,6 +480,57 @@ class CoverageMappingColumnsConfig:
         }
 
 
+HS_REVISION_YEARS = {
+    "H0": "1992",
+    "H1": "1996",
+    "H2": "2002",
+    "H3": "2007",
+    "H4": "2012",
+    "H5": "2017",
+    "H6": "2022",
+}
+
+
+def discover_hs_mapping_files(
+    mapping_dir: Path,
+    target_hs: str,
+) -> dict[str, str]:
+    target = target_hs.upper()
+
+    if target not in HS_REVISION_YEARS:
+        raise ValueError(f"Unsupported target HS revision: {target}")
+
+    target_year = HS_REVISION_YEARS[target]
+    year_to_revision = {
+        year: revision
+        for revision, year in HS_REVISION_YEARS.items()
+    }
+
+    discovered = {}
+
+    for path in sorted(mapping_dir.glob(f"from_HS*_to_HS{target_year}.csv")):
+        source_year = path.name.split("_to_")[0].removeprefix("from_HS")
+        source_hs = year_to_revision.get(source_year)
+
+        if source_hs is None or source_hs == target:
+            continue
+
+        key = f"{source_hs}_to_{target}"
+        if key in discovered:
+            raise ValueError(f"Duplicate HS mapping for {key}")
+
+        discovered[key] = path.name
+
+    if not discovered:
+        raise FileNotFoundError(
+            f"No normalized HS mapping CSVs targeting {target} "
+            f"({target_year}) found in {mapping_dir}"
+        )
+
+    return discovered
+
+
+
 @dataclass(frozen=True)
 class CoverageMappingsConfig:
     stage: str
@@ -489,7 +540,11 @@ class CoverageMappingsConfig:
     columns: CoverageMappingColumnsConfig
 
     @classmethod
-    def from_dict(cls, cfg: dict[str, Any]) -> "CoverageMappingsConfig":
+    def from_dict(cls, 
+                  cfg: dict[str, Any],
+                  *,
+                target_hs: str,
+            ) -> "CoverageMappingsConfig":
         return cls(
             stage=require_str(
                 cfg.get("stage", "references"),
@@ -505,8 +560,11 @@ class CoverageMappingsConfig:
                 allow_empty=True,
             ),
             files=_string_dict(
-                cfg.get("files", {}),
+                cfg["files"],
                 key="coverage.mappings.files",
+            ) if "files" in cfg else discover_hs_mapping_files(
+                get_repo_references_dir() / cfg["subdir"],
+                target_hs,
             ),
             columns=CoverageMappingColumnsConfig.from_dict(
                 require_dict(
@@ -671,7 +729,8 @@ class CoverageConfig:
                 context=context,
             ),
             mappings=CoverageMappingsConfig.from_dict(
-                require_dict(cfg.get("mappings", {}), key="coverage.mappings")
+                require_dict(cfg.get("mappings", {}), key="coverage.mappings"),
+                target_hs=target_hs,
             ),
             categories=CoverageCategoriesConfig.from_dict(
                 require_dict(cfg.get("categories", {}), key="coverage.categories")
