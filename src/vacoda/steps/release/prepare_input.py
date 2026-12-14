@@ -92,6 +92,7 @@ def prepare_release_input(
             "run_id": run_id,
             "prepared_input_path": prepared_path,
             "inference_input_path": inference_path,
+            "plausibility_input_path": plausibility_path,
             "duration_seconds": perf_counter() - start,
         }
 
