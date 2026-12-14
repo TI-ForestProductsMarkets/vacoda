@@ -84,8 +84,16 @@ def audit_release_candidates(
                 "hs4_seen",
                 "validation_model_type",
             },
-            "standard": set(expected_standard),
-            "enriched": set(expected_enriched),
+            "standard": set(expected_standard) | {
+                "trade_value_reconciled_constant_usd",
+                quantity_col,
+                "model_prediction_quantity_kg",
+            },
+            "enriched": set(expected_enriched) | {
+                "trade_value_reconciled_constant_usd",
+                quantity_col,
+                "model_prediction_quantity_kg",
+            },
         }
         missing = {
             name: sorted(
