@@ -92,7 +92,6 @@ def test_validation_config_models_section_parses_expected_models(
     enabled = cfg.model.models.enabled()
     assert set(enabled) == {
         "ridge",
-        "histogram_gradient_boosting",
         "emb_mlp_bs4096_lr0p001",
     }
     assert all(model.enable for model in enabled.values())

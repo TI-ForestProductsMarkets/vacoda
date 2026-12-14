@@ -65,12 +65,14 @@ def _patch_validation_workflow(monkeypatch: pytest.MonkeyPatch, files: dict[str,
             return {
                 "fitted_model_path": files["fallback_fitted_model"],
                 "model_bundle_path": files["fallback_model_bundle"],
+                "history_path": files["fallback_history"],
                 "model_name": "fallback_model",
                 "model_type": "ridge",
             }
         return {
             "fitted_model_path": files["fitted_model"],
             "model_bundle_path": files["model_bundle"],
+            "history_path": files["history"],
             "model_name": "primary_model",
             "model_type": primary_model_type,
         }
@@ -133,7 +135,7 @@ def _patch_validation_workflow(monkeypatch: pytest.MonkeyPatch, files: dict[str,
 
 
 def _artifact_paths(tmp_path: Path) -> dict[str, Path]:
-    paths = {
+    return {
         "prepared": tmp_path / "prepared.parquet",
         "structural_audit": tmp_path / "structural_audit.parquet",
         "training_sample": tmp_path / "training_sample.parquet",
@@ -142,8 +144,10 @@ def _artifact_paths(tmp_path: Path) -> dict[str, Path]:
         "selected_fallback_model": tmp_path / "selected_fallback_model.parquet",
         "fitted_model": tmp_path / "fitted_model.pkl",
         "model_bundle": tmp_path / "model_bundle.pkl",
+        "history": tmp_path / "history.parquet",
         "fallback_fitted_model": tmp_path / "fallback_fitted_model.pkl",
         "fallback_model_bundle": tmp_path / "fallback_model_bundle.pkl",
+        "fallback_history": tmp_path / "fallback_history.parquet",
         "value_selected_model": tmp_path / "value_selected_model.parquet",
         "value_model_predictions": tmp_path / "value_model_predictions.parquet",
         "inference": tmp_path / "inference.parquet",
@@ -155,7 +159,6 @@ def _artifact_paths(tmp_path: Path) -> dict[str, Path]:
         "report": tmp_path / "validation_report.md",
         "report_latest": tmp_path / "validation_report_latest.md",
     }
-    return paths
 
 
 def test_run_validation_workflow_raises_when_input_missing(tmp_path: Path) -> None:
@@ -256,7 +259,7 @@ def test_run_validation_workflow_raises_when_value_selection_missing_predictions
         )
 
 
-def test_run_validation_workflow_disabled_value_selection_leaks_downstream_dependency(
+def test_run_validation_workflow_disabled_value_selection_does_not_crash(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -283,12 +286,14 @@ def test_run_validation_workflow_disabled_value_selection_leaks_downstream_depen
     files = _artifact_paths(tmp_path)
     _patch_validation_workflow(monkeypatch, files, primary_model_type="ridge", ready_for_release=True)
 
-    with pytest.raises(TypeError, match="NoneType.*subscriptable"):
-        workflow.run_validation_workflow(
-            cfg=cfg,
-            run_id="run-validation-deps-2",
-            logger=SimpleNamespace(info=lambda *args, **kwargs: None, warning=lambda *args, **kwargs: None),
-        )
+    result = workflow.run_validation_workflow(
+        cfg=cfg,
+        run_id="run-validation-deps-2",
+        logger=SimpleNamespace(info=lambda *args, **kwargs: None, warning=lambda *args, **kwargs: None),
+    )
+
+    assert result["status"] == "completed"
+    assert result["inference_path"] == files["inference"]
 
 
 def _synthetic_validation_workflow_unit_helper(

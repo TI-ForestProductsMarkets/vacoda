@@ -349,28 +349,19 @@ def test_model_fold_checkpoint_reusable_returns_true_when_manifest_and_schema_ma
     assert "structure match" in reason
 
 
-def test_model_run_dir_includes_sorted_embedding_losses(
+def test_model_checkpoint_dir_uses_quantity_training_definition(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
     monkeypatch.setattr(model_training, "training_definition_name", lambda cfg: "traindef")
 
-    cfg = SimpleNamespace(
-        product_path=lambda product: tmp_path / "products" / "model_predictions.parquet",
-        model=SimpleNamespace(
-            models=SimpleNamespace(
-                enabled=lambda: {
-                    "ridge_primary": SimpleNamespace(type="ridge", parameters={"alpha": 1.0}),
-                    "emb_a": SimpleNamespace(type="embedding_mlp", parameters={"loss": "MAE"}),
-                    "emb_b": SimpleNamespace(type="embedding_mlp", parameters={"loss": "mse"}),
-                }
-            )
-        ),
+    cfg = SimpleNamespace(output_dir=lambda: tmp_path / "output")
+
+    checkpoint_dir = model_training._model_checkpoint_dir(cfg=cfg, model_name="ridge_primary")
+
+    assert checkpoint_dir == (
+        tmp_path / "output" / "model" / "quantity" / "traindef" / "evaluation" / "ridge_primary"
     )
-
-    run_dir = model_training._model_run_dir(cfg=cfg)
-
-    assert run_dir == tmp_path / "products" / "traindef__loss_mae_mse"
 
 
 def test_model_checkpoint_dir_suffix_applies_only_to_embedding(
@@ -379,23 +370,13 @@ def test_model_checkpoint_dir_suffix_applies_only_to_embedding(
 ) -> None:
     monkeypatch.setattr(model_training, "training_definition_name", lambda cfg: "traindef")
 
-    cfg = SimpleNamespace(
-        output_dir=lambda: tmp_path / "output",
-        model=SimpleNamespace(
-            models=SimpleNamespace(
-                enabled=lambda: {
-                    "ridge_primary": SimpleNamespace(type="ridge", parameters={"alpha": 1.0}),
-                    "emb_primary": SimpleNamespace(type="embedding_mlp", parameters={"loss": "mae"}),
-                }
-            )
-        ),
-    )
+    cfg = SimpleNamespace(output_dir=lambda: tmp_path / "output")
 
     ridge_dir = model_training._model_checkpoint_dir(cfg=cfg, model_name="ridge_primary")
     emb_dir = model_training._model_checkpoint_dir(cfg=cfg, model_name="emb_primary")
 
-    assert ridge_dir == tmp_path / "output" / "model" / "traindef" / "checkpoints" / "models" / "ridge_primary"
-    assert emb_dir == tmp_path / "output" / "model" / "traindef" / "checkpoints" / "models" / "emb_primary__loss_mae"
+    assert ridge_dir == tmp_path / "output" / "model" / "quantity" / "traindef" / "evaluation" / "ridge_primary"
+    assert emb_dir == tmp_path / "output" / "model" / "quantity" / "traindef" / "evaluation" / "emb_primary"
 
 
 def test_model_fold_checkpoint_paths_use_predictions_and_manifest_consistently(
@@ -419,12 +400,24 @@ def test_model_fold_checkpoint_paths_use_predictions_and_manifest_consistently(
     assert paths["manifest"] == model_training.manifest_path_for(expected_predictions)
 
 
-def test_combined_predictions_manifest_path_matches_manifest_for_output(tmp_path: Path) -> None:
-    output_path = tmp_path / "products" / "model_predictions.parquet"
+def test_model_checkpoint_paths_manifest_matches_predictions_path(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.setattr(
+        model_training,
+        "_model_checkpoint_dir",
+        lambda cfg, model_name: tmp_path / "checkpoints" / model_name,
+    )
 
-    manifest_path = model_training._combined_predictions_manifest_path(output_path=output_path)
+    paths = model_training._model_checkpoint_paths(
+        cfg=SimpleNamespace(),
+        model_name="ridge_primary",
+    )
 
-    assert manifest_path == model_training.manifest_path_for(output_path)
+    expected_predictions = tmp_path / "checkpoints" / "ridge_primary" / "predictions.parquet"
+    assert paths["predictions"] == expected_predictions
+    assert paths["manifest"] == model_training.manifest_path_for(expected_predictions)
 
 
 def _training_input_frame() -> pd.DataFrame:
@@ -497,7 +490,6 @@ def test_train_validation_models_return_contract_when_all_model_checkpoints_reus
 
     _checkpoint_prediction_frame().to_parquet(output_path, index=False)
 
-    monkeypatch.setattr(model_training, "_model_run_dir", lambda cfg: tmp_path / "run")
     monkeypatch.setattr(model_training, "_model_checkpoint_reusable", lambda cfg, model_name, semantic_payload: (True, "matched"))
     monkeypatch.setattr(
         model_training,
@@ -519,6 +511,7 @@ def test_train_validation_models_return_contract_when_all_model_checkpoints_reus
         cfg=cfg,
         input_path=input_path,
         run_id="run-model-training-reuse",
+        output_path=output_path,
         force=False,
         logger=SimpleNamespace(info=lambda *args, **kwargs: None),
     )
@@ -554,7 +547,6 @@ def test_train_validation_models_return_contract_when_model_rebuilt_from_fold_re
     model_checkpoint_path = tmp_path / "checkpoints" / "ridge_primary" / "predictions.parquet"
     model_checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
 
-    monkeypatch.setattr(model_training, "_model_run_dir", lambda cfg: tmp_path / "run")
     monkeypatch.setattr(model_training, "_model_checkpoint_reusable", lambda cfg, model_name, semantic_payload: (False, "missing"))
     monkeypatch.setattr(
         model_training,
@@ -599,6 +591,7 @@ def test_train_validation_models_return_contract_when_model_rebuilt_from_fold_re
         cfg=cfg,
         input_path=input_path,
         run_id="run-model-training-rebuild",
+        output_path=output_path,
         force=False,
         logger=SimpleNamespace(info=lambda *args, **kwargs: None),
     )

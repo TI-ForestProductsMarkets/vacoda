@@ -37,8 +37,10 @@ def test_calibration_edges_falls_back_to_single_group_when_too_few_rows() -> Non
 
 
 def test_calibration_path_uses_target_h5_label(tmp_path: Path) -> None:
-    assert _calibration_path(tmp_path, "quantity") == tmp_path / "target_h5_quantity_plausibility.parquet"
-    assert _calibration_path(tmp_path, "value") == tmp_path / "target_h5_value_plausibility.parquet"
+    cfg = type("Cfg", (), {"scope": type("Scope", (), {"target_hs": "H5"})()})()
+
+    assert _calibration_path(cfg=cfg, directory=tmp_path, label="quantity") == tmp_path / "target_h5_quantity_plausibility.parquet"
+    assert _calibration_path(cfg=cfg, directory=tmp_path, label="value") == tmp_path / "target_h5_value_plausibility.parquet"
 
 
 def test_calibration_edges_minimum_rows_is_at_least_one() -> None:
