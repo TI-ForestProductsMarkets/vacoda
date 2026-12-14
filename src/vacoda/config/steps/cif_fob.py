@@ -467,21 +467,20 @@ class CifFobFeatureInputConfig:
             return base / self.subdir if self.subdir else base
 
         source = (self.source or "").strip().lower()
-        if source == "repo":
-            base = get_repo_references_dir()
-        elif source == "data":
-            base = get_data_dir("references")
-        else:
+
+        if source != "repo":
             raise ValueError(
-                "cif_fob feature source must be 'repo' or 'data', "
-                f"got {self.source!r}."
+                f"CIF/FOB reference source must be 'repo', got {self.source!r}."
             )
+
+        base = get_repo_references_dir()
 
         path = Path(self.path or "")
         if path.parts and path.parts[0] == "references":
             path = Path(*path.parts[1:])
 
         return base / path if path.parts else base
+
 
     def resolve_path(self) -> Path:
         return self.resolve_dir() / self.filename

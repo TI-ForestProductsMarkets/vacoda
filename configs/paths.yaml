@@ -1,15 +1,16 @@
 # configs/paths.yaml
 
+## Please set the storage_root and project_root paths according to your environment.
 storage_root: "/storage/vacoda"
 project_root: "/home/saxena/Projects/vacoda"
 
+### Derived paths
 data:
   root: "{storage_root}/data"
   raw: "{data.root}/raw"
   external: "{data.root}/external"
   interim: "{data.root}/interim"
   processed: "{data.root}/processed"
-  references: "{data.root}/references"
   release: "{data.root}/release"
   
 output:
@@ -18,15 +19,6 @@ output:
   logs: "{output.root}/logs"
   reports: "{output.root}/reports"
   manifests: "{output.root}/manifests"
-
-metadata:
-  root: "{data.references}/metadata"
-  hs_version: "{metadata.root}/hs_version.parquet"
-  reporter: "{metadata.root}/reporter.parquet"
-  commodity: "{metadata.root}/commodity.parquet"
-  flow: "{metadata.root}/flow.parquet"
-  unit: "{metadata.root}/unit.parquet"
-  estimation: "{metadata.root}/estimation.parquet"
 
 repo:
   root: "{project_root}"

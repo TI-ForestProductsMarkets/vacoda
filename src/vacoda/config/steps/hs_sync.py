@@ -433,663 +433,6 @@ class LoggingConfig:
             return None
         return self.resolve_log_dir() / self.file
 
-
-# ---------------------------------------------------------------------
-# Harvard staging
-# ---------------------------------------------------------------------
-
-@dataclass(frozen=True)
-class HarvardStagingFiltersConfig:
-    valid_cmd_regex: str
-    hs_years: dict[str, list[int]]
-
-    @classmethod
-    def from_dict(cls, cfg: dict[str, Any]) -> "HarvardStagingFiltersConfig":
-        hs_years_raw = require_dict(
-            cfg.get("hs_years", {}),
-            key="harvard_staging.filters.hs_years",
-        )
-
-        hs_years: dict[str, list[int]] = {}
-        for hs_system, years in hs_years_raw.items():
-            hs_key = require_str(
-                hs_system,
-                key="harvard_staging.filters.hs_years.<key>",
-            ).strip().upper()
-
-            if not isinstance(years, list):
-                raise TypeError(
-                    f"harvard_staging.filters.hs_years.{hs_key} must be a list."
-                )
-
-            hs_years[hs_key] = [
-                require_int(
-                    year,
-                    key=f"harvard_staging.filters.hs_years.{hs_key}",
-                    min_value=0,
-                )
-                for year in years
-            ]
-
-        return cls(
-            valid_cmd_regex=require_str(
-                cfg.get("valid_cmd_regex", r"^[0-9]{6}$"),
-                key="harvard_staging.filters.valid_cmd_regex",
-            ),
-            hs_years=hs_years,
-        )
-
-
-@dataclass(frozen=True)
-class HarvardStagingColumnsConfig:
-    year: str
-    hs: str
-    cmd: str
-    value: str
-    reporter_code: str
-    partner_code: str
-    flow: str
-    quantity: str
-
-    @classmethod
-    def from_dict(cls, cfg: dict[str, Any]) -> "HarvardStagingColumnsConfig":
-        return cls(
-            year=require_str(
-                cfg.get("year", "refYear"),
-                key="harvard_staging.columns.year",
-            ),
-            hs=require_str(
-                cfg.get("hs", "classificationCode"),
-                key="harvard_staging.columns.hs",
-            ),
-            cmd=require_str(
-                cfg.get("cmd", "cmdCode"),
-                key="harvard_staging.columns.cmd",
-            ),
-            value=require_str(
-                cfg.get("value", "primaryValue"),
-                key="harvard_staging.columns.value",
-            ),
-            reporter_code=require_str(
-                cfg.get("reporter_code", "reporterCode"),
-                key="harvard_staging.columns.reporter_code",
-            ),
-            partner_code=require_str(
-                cfg.get("partner_code", "partnerCode"),
-                key="harvard_staging.columns.partner_code",
-            ),
-            flow=require_str(
-                cfg.get("flow", "flowCode"),
-                key="harvard_staging.columns.flow",
-            ),
-            quantity=require_str(
-                cfg.get("quantity", "netWgt"),
-                key="harvard_staging.columns.quantity",
-            ),
-        )
-
-    def as_dict(self) -> dict[str, str]:
-        return {
-            "year": self.year,
-            "hs": self.hs,
-            "cmd": self.cmd,
-            "value": self.value,
-            "reporter_code": self.reporter_code,
-            "partner_code": self.partner_code,
-            "flow": self.flow,
-            "quantity": self.quantity,
-        }
-
-
-@dataclass(frozen=True)
-class HarvardStagingCountryReferenceColumnsConfig:
-    reporter_code: str
-    reporter_iso: str
-    partner_code: str
-    partner_iso: str
-
-    @classmethod
-    def from_dict(
-        cls,
-        cfg: dict[str, Any],
-    ) -> "HarvardStagingCountryReferenceColumnsConfig":
-        return cls(
-            reporter_code=require_str(
-                cfg.get("reporter_code", "ReporterCode"),
-                key="harvard_staging.country_reference.columns.reporter_code",
-            ),
-            reporter_iso=require_str(
-                cfg.get("reporter_iso", "ReporterISO"),
-                key="harvard_staging.country_reference.columns.reporter_iso",
-            ),
-            partner_code=require_str(
-                cfg.get("partner_code", "PartnerCode"),
-                key="harvard_staging.country_reference.columns.partner_code",
-            ),
-            partner_iso=require_str(
-                cfg.get("partner_iso", "PartnerISO"),
-                key="harvard_staging.country_reference.columns.partner_iso",
-            ),
-        )
-
-
-@dataclass(frozen=True)
-class HarvardStagingCountryReferenceConfig:
-    source: str
-    input: StagePathConfig
-    columns: HarvardStagingCountryReferenceColumnsConfig
-
-    @classmethod
-    def from_dict(
-        cls,
-        cfg: dict[str, Any],
-    ) -> "HarvardStagingCountryReferenceConfig":
-        return cls(
-            source=require_str(
-                cfg.get("source", "single_api"),
-                key="harvard_staging.country_reference.source",
-            ),
-            input=StagePathConfig.from_dict(
-                cfg,
-                key="harvard_staging.country_reference",
-                default_stage="raw",
-                default_subdir="api/single",
-                default_pattern="*.csv",
-            ),
-            columns=HarvardStagingCountryReferenceColumnsConfig.from_dict(
-                require_dict(
-                    cfg.get("columns", {}),
-                    key="harvard_staging.country_reference.columns",
-                )
-            ),
-        )
-
-
-@dataclass(frozen=True)
-class HarvardStagingDiagnosticsConfig:
-    value_abs_tolerance: float
-    value_rel_tolerance: float
-
-    @classmethod
-    def from_dict(cls, cfg: dict[str, Any]) -> "HarvardStagingDiagnosticsConfig":
-        return cls(
-            value_abs_tolerance=require_float(
-                cfg.get("value_abs_tolerance", 1.0),
-                key="harvard_staging.diagnostics.value_abs_tolerance",
-                min_value=0.0,
-            ),
-            value_rel_tolerance=require_float(
-                cfg.get("value_rel_tolerance", 1e-10),
-                key="harvard_staging.diagnostics.value_rel_tolerance",
-                min_value=0.0,
-            ),
-        )
-
-
-@dataclass(frozen=True)
-class HarvardStagingArtifactConfig:
-    kind: str
-    subdir: str
-    inventory_filename: str
-    preservation_filename: str
-    timestamp: bool
-    write_latest: bool
-
-    @classmethod
-    def from_dict(
-        cls,
-        cfg: dict[str, Any],
-        *,
-        context: TemplateContext,
-    ) -> "HarvardStagingArtifactConfig":
-        return cls(
-            kind=require_str(
-                cfg.get("kind", "manifest"),
-                key="harvard_staging.artifact.kind",
-            ).strip().lower(),
-            subdir=context.render(
-                require_str(
-                    cfg.get("subdir", ""),
-                    key="harvard_staging.artifact.subdir",
-                    allow_empty=True,
-                )
-            ),
-            inventory_filename=require_str(
-                cfg.get(
-                    "inventory_filename",
-                    "audit_hs_sync_harvard_staging_inventory.csv",
-                ),
-                key="harvard_staging.artifact.inventory_filename",
-            ),
-            preservation_filename=require_str(
-                cfg.get(
-                    "preservation_filename",
-                    "audit_hs_sync_harvard_staging_preservation.csv",
-                ),
-                key="harvard_staging.artifact.preservation_filename",
-            ),
-            timestamp=require_bool(
-                cfg.get("timestamp", True),
-                key="harvard_staging.artifact.timestamp",
-            ),
-            write_latest=require_bool(
-                cfg.get("write_latest", True),
-                key="harvard_staging.artifact.write_latest",
-            ),
-        )
-
-    def resolve_output_dir(self) -> Path:
-        base = get_output_dir(_normalize_output_kind(self.kind))
-        return base / self.subdir if self.subdir else base
-
-
-@dataclass(frozen=True)
-class HarvardStagingLayoutConfig:
-    base_subdir: str
-    partitioned_subdir: str
-    raw_parquet_subdir: str
-    aggregated_subdir: str
-
-    @classmethod
-    def from_dict(cls, cfg: dict[str, Any]) -> "HarvardStagingLayoutConfig":
-        return cls(
-            base_subdir=require_str(
-                cfg.get("base_subdir", "as_reported"),
-                key="harvard_staging.layout.base_subdir",
-            ),
-            partitioned_subdir=require_str(
-                cfg.get("partitioned_subdir", "raw_parquet_partitioned"),
-                key="harvard_staging.layout.partitioned_subdir",
-            ),
-            raw_parquet_subdir=require_str(
-                cfg.get("raw_parquet_subdir", "raw_parquet"),
-                key="harvard_staging.layout.raw_parquet_subdir",
-            ),
-            aggregated_subdir=require_str(
-                cfg.get(
-                    "aggregated_subdir",
-                    "aggregated_by_year_not_converted/parquet",
-                ),
-                key="harvard_staging.layout.aggregated_subdir",
-            ),
-        )
-
-    def resolve_base_dir(self, output_root: Path) -> Path:
-        return output_root / self.base_subdir
-
-    def resolve_partitioned_dir(self, output_root: Path) -> Path:
-        return self.resolve_base_dir(output_root) / self.partitioned_subdir
-
-    def resolve_raw_parquet_dir(self, output_root: Path) -> Path:
-        return self.resolve_base_dir(output_root) / self.raw_parquet_subdir
-
-    def resolve_aggregated_dir(self, output_root: Path) -> Path:
-        return self.resolve_base_dir(output_root) / self.aggregated_subdir
-
-
-@dataclass(frozen=True)
-class HarvardStagingSkipConfig:
-    if_complete: bool
-    marker_filename: str
-    check_input_fingerprint: bool
-    check_config_fingerprint: bool
-    check_output_fingerprint: bool
-
-    @classmethod
-    def from_dict(cls, cfg: dict[str, Any]) -> "HarvardStagingSkipConfig":
-        return cls(
-            if_complete=require_bool(
-                cfg.get("if_complete", False),
-                key="harvard_staging.skip.if_complete",
-            ),
-            marker_filename=require_str(
-                cfg.get("marker_filename", "harvard_staging_success.json"),
-                key="harvard_staging.skip.marker_filename",
-            ),
-            check_input_fingerprint=require_bool(
-                cfg.get("check_input_fingerprint", True),
-                key="harvard_staging.skip.check_input_fingerprint",
-            ),
-            check_config_fingerprint=require_bool(
-                cfg.get("check_config_fingerprint", True),
-                key="harvard_staging.skip.check_config_fingerprint",
-            ),
-            check_output_fingerprint=require_bool(
-                cfg.get("check_output_fingerprint", True),
-                key="harvard_staging.skip.check_output_fingerprint",
-            ),
-        )
-
-@dataclass(frozen=True)
-class HarvardStagingConfig:
-    enabled: bool
-    input: StagePathConfig
-    output: StagePathConfig
-    layout: HarvardStagingLayoutConfig
-    skip: HarvardStagingSkipConfig
-    filters: HarvardStagingFiltersConfig
-    columns: HarvardStagingColumnsConfig
-    overwrite: bool
-    country_reference: HarvardStagingCountryReferenceConfig
-    diagnostics: HarvardStagingDiagnosticsConfig
-    artifact: HarvardStagingArtifactConfig
-
-    @classmethod
-    def from_dict(
-        cls,
-        cfg: dict[str, Any],
-        *,
-        scope: ScopeConfig,
-    ) -> "HarvardStagingConfig":
-        context = TemplateContext(target_hs=scope.target_hs)
-
-        return cls(
-            enabled=require_bool(
-                cfg.get("enabled", False),
-                key="harvard_staging.enabled",
-            ),
-            input=StagePathConfig.from_dict(
-                require_dict(cfg.get("input", {}), key="harvard_staging.input"),
-                key="harvard_staging.input",
-                default_stage="raw",
-            ),
-            output=StagePathConfig.from_dict(
-                require_dict(cfg.get("output", {}), key="harvard_staging.output"),
-                key="harvard_staging.output",
-                default_stage="external",
-            ),
-            layout=HarvardStagingLayoutConfig.from_dict(
-                require_dict(cfg.get("layout", {}), key="harvard_staging.layout")
-            ),
-            skip=HarvardStagingSkipConfig.from_dict(
-                require_dict(cfg.get("skip", {}), key="harvard_staging.skip")
-            ),
-            filters=HarvardStagingFiltersConfig.from_dict(
-                require_dict(cfg.get("filters", {}), key="harvard_staging.filters")
-            ),
-            columns=HarvardStagingColumnsConfig.from_dict(
-                require_dict(cfg.get("columns", {}), key="harvard_staging.columns")
-            ),
-            overwrite=require_bool(
-                cfg.get("overwrite", True),
-                key="harvard_staging.overwrite",
-            ),
-            country_reference=HarvardStagingCountryReferenceConfig.from_dict(
-                require_dict(
-                    cfg.get("country_reference", {}),
-                    key="harvard_staging.country_reference",
-                )
-            ),
-            diagnostics=HarvardStagingDiagnosticsConfig.from_dict(
-                require_dict(
-                    cfg.get("diagnostics", {}),
-                    key="harvard_staging.diagnostics",
-                )
-            ),
-            artifact=HarvardStagingArtifactConfig.from_dict(
-                require_dict(cfg.get("artifact", {}), key="harvard_staging.artifact"),
-                context=context,
-            ),
-        )
-
-
-# ---------------------------------------------------------------------
-# Harvard generator audit
-# ---------------------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class HarvardGeneratorAuditInputConfig:
-    harvard_data: StagePathConfig
-    generator_root: StagePathConfig
-
-    @classmethod
-    def from_dict(cls, cfg: dict[str, Any]) -> "HarvardGeneratorAuditInputConfig":
-        return cls(
-            harvard_data=StagePathConfig.from_dict(
-                require_dict(
-                    cfg.get("harvard_data", {}),
-                    key="harvard_generator_audit.input.harvard_data",
-                ),
-                key="harvard_generator_audit.input.harvard_data",
-                default_stage="external",
-                default_subdir="harvard_comtrade_bulk",
-            ),
-            generator_root=StagePathConfig.from_dict(
-                require_dict(
-                    cfg.get("generator_root", {}),
-                    key="harvard_generator_audit.input.generator_root",
-                ),
-                key="harvard_generator_audit.input.generator_root",
-                default_stage="references",
-                default_subdir="comtrade-conversion-weights/generator",
-            ),
-        )
-
-    def resolve_harvard_data_dir(self) -> Path:
-        return self.harvard_data.resolve_data_dir()
-
-    def resolve_generator_root_dir(self) -> Path:
-        # Harvard generator code lives under repository references, not storage references.
-        if self.generator_root.stage.strip().lower() == "references":
-            base = get_repo_references_dir()
-            return base / self.generator_root.subdir if self.generator_root.subdir else base
-        return self.generator_root.resolve_data_dir()
-
-
-@dataclass(frozen=True)
-class HarvardGeneratorAuditTransitionConfig:
-    source_hs: str
-    source_year: int
-    target_hs: str
-    target_year: int
-
-    @classmethod
-    def from_dict(
-        cls,
-        cfg: dict[str, Any],
-    ) -> "HarvardGeneratorAuditTransitionConfig":
-        return cls(
-            source_hs=require_str(
-                cfg.get("source_hs", "H4"),
-                key="harvard_generator_audit.transition.source_hs",
-            ).strip().upper(),
-            source_year=require_int(
-                cfg.get("source_year", 2016),
-                key="harvard_generator_audit.transition.source_year",
-                min_value=0,
-            ),
-            target_hs=require_str(
-                cfg.get("target_hs", "H5"),
-                key="harvard_generator_audit.transition.target_hs",
-            ).strip().upper(),
-            target_year=require_int(
-                cfg.get("target_year", 2017),
-                key="harvard_generator_audit.transition.target_year",
-                min_value=0,
-            ),
-        )
-
-
-@dataclass(frozen=True)
-class HarvardGeneratorAuditProductCodeCheck:
-    label: str
-    hs: str
-    year: int
-    codes: list[str]
-
-    @classmethod
-    def from_dict(
-        cls,
-        cfg: dict[str, Any],
-        *,
-        index: int,
-    ) -> "HarvardGeneratorAuditProductCodeCheck":
-        key = f"harvard_generator_audit.product_code_checks[{index}]"
-
-        codes_raw = cfg.get("codes", [])
-        if not isinstance(codes_raw, list):
-            raise TypeError(f"{key}.codes must be a list.")
-
-        return cls(
-            label=require_str(
-                cfg.get("label", f"check_{index}"),
-                key=f"{key}.label",
-            ),
-            hs=require_str(
-                cfg.get("hs"),
-                key=f"{key}.hs",
-            ).strip().upper(),
-            year=require_int(
-                cfg.get("year"),
-                key=f"{key}.year",
-                min_value=0,
-            ),
-            codes=[
-                require_str(code, key=f"{key}.codes")
-                for code in codes_raw
-            ],
-        )
-
-    def as_dict(self) -> dict[str, Any]:
-        return {
-            "label": self.label,
-            "hs": self.hs,
-            "year": self.year,
-            "codes": self.codes,
-        }
-
-
-@dataclass(frozen=True)
-class HarvardGeneratorAuditConfig:
-    enabled: bool
-    input: HarvardGeneratorAuditInputConfig
-    transition: HarvardGeneratorAuditTransitionConfig
-    product_code_checks: list[HarvardGeneratorAuditProductCodeCheck]
-    artifact: ArtifactConfig
-
-    @classmethod
-    def from_dict(
-        cls,
-        cfg: dict[str, Any],
-        *,
-        scope: ScopeConfig,
-    ) -> "HarvardGeneratorAuditConfig":
-        checks_raw = cfg.get("product_code_checks", [])
-        if not isinstance(checks_raw, list):
-            raise TypeError("harvard_generator_audit.product_code_checks must be a list.")
-
-        context = TemplateContext(target_hs=scope.target_hs)
-
-        return cls(
-            enabled=require_bool(
-                cfg.get("enabled", False),
-                key="harvard_generator_audit.enabled",
-            ),
-            input=HarvardGeneratorAuditInputConfig.from_dict(
-                require_dict(
-                    cfg.get("input", {}),
-                    key="harvard_generator_audit.input",
-                )
-            ),
-            transition=HarvardGeneratorAuditTransitionConfig.from_dict(
-                require_dict(
-                    cfg.get("transition", {}),
-                    key="harvard_generator_audit.transition",
-                )
-            ),
-            product_code_checks=[
-                HarvardGeneratorAuditProductCodeCheck.from_dict(
-                    require_dict(item, key=f"harvard_generator_audit.product_code_checks[{i}]"),
-                    index=i,
-                )
-                for i, item in enumerate(checks_raw)
-            ],
-            artifact=ArtifactConfig.from_dict(
-                require_dict(
-                    cfg.get("artifact", {}),
-                    key="harvard_generator_audit.artifact",
-                ),
-                key="harvard_generator_audit.artifact",
-                default_kind="manifest",
-                default_filename="audit_harvard_generator_inputs",
-                context=context,
-            ),
-        )
-
-    def product_code_checks_as_dicts(self) -> list[dict[str, Any]]:
-        return [check.as_dict() for check in self.product_code_checks]
-
-
-@dataclass(frozen=True)
-class HarvardMappingDirectionMappingsConfig:
-    references_root: str = "repo"
-
-    @classmethod
-    def from_dict(
-        cls,
-        cfg: dict[str, Any],
-    ) -> "HarvardMappingDirectionMappingsConfig":
-        references_root = require_str(
-            cfg.get("references_root", "repo"),
-            key="harvard_mapping_direction.mappings.references_root",
-        ).strip().lower()
-
-        if references_root not in {"repo", "data"}:
-            raise ValueError(
-                "harvard_mapping_direction.mappings.references_root must be "
-                "'repo' or 'data'."
-            )
-
-        return cls(references_root=references_root)
-
-
-@dataclass(frozen=True)
-class HarvardMappingDirectionConfig:
-    enabled: bool
-    mappings: HarvardMappingDirectionMappingsConfig
-    artifact: ArtifactConfig
-
-    @classmethod
-    def from_dict(
-        cls,
-        cfg: dict[str, Any],
-        *,
-        scope: ScopeConfig,
-    ) -> "HarvardMappingDirectionConfig":
-        artifact_cfg = require_dict(
-            cfg.get("artifact", {}),
-            key="harvard_mapping_direction.artifact",
-        )
-        if "subdir" not in artifact_cfg:
-            artifact_cfg = {
-                **artifact_cfg,
-                "subdir": "hs_sync",
-            }
-
-        context = TemplateContext(target_hs=scope.target_hs)
-
-        return cls(
-            enabled=require_bool(
-                cfg.get("enabled", True),
-                key="harvard_mapping_direction.enabled",
-            ),
-            mappings=HarvardMappingDirectionMappingsConfig.from_dict(
-                require_dict(
-                    cfg.get("mappings", {}),
-                    key="harvard_mapping_direction.mappings",
-                )
-            ),
-            artifact=ArtifactConfig.from_dict(
-                artifact_cfg,
-                key="harvard_mapping_direction.artifact",
-                default_kind="reports",
-                default_filename="inspect_hscodes_requiring_weights.md",
-                context=context,
-            ),
-        )
-
-
 # ---------------------------------------------------------------------
 # Coverage
 # ---------------------------------------------------------------------
@@ -1173,13 +516,17 @@ class CoverageMappingsConfig:
             ),
         )
 
+
     def resolve_dir(self) -> Path:
-        stage = self.stage.strip().lower()
-        if stage == "references" and self.references_root == "repo":
-            base = get_repo_references_dir()
-        else:
-            base = get_data_dir(self.stage)
+        if self.stage != "references" or self.references_root != "repo":
+            raise ValueError(
+                "HS Sync mappings must use stage='references' "
+                "and references_root='repo'."
+            )
+
+        base = get_repo_references_dir()
         return base / self.subdir if self.subdir else base
+
 
     def resolve_files(self) -> dict[str, Path]:
         root = self.resolve_dir()
@@ -1777,20 +1124,6 @@ class ApplyConfig:
             ),
         )
 
-
-@dataclass(frozen=True)
-class FutureBlockConfig:
-    enabled: bool
-    status: str | None = None
-
-    @classmethod
-    def from_dict(cls, cfg: dict[str, Any], *, key: str) -> "FutureBlockConfig":
-        return cls(
-            enabled=require_bool(cfg.get("enabled", False), key=f"{key}.enabled"),
-            status=_optional_str(cfg.get("status"), key=f"{key}.status"),
-        )
-
-
 # ---------------------------------------------------------------------
 # Main config object
 # ---------------------------------------------------------------------
@@ -1806,9 +1139,6 @@ class HsSyncConfig:
     columns: ColumnsConfig
     logging: LoggingConfig
 
-    harvard_staging: HarvardStagingConfig
-    harvard_generator_audit: HarvardGeneratorAuditConfig
-    harvard_mapping_direction: HarvardMappingDirectionConfig
     coverage: CoverageConfig
     weights: WeightsConfig
     apply: ApplyConfig
@@ -1861,18 +1191,6 @@ class HsSyncConfig:
             progress=ProgressConfig.from_dict(_block(global_cfg, "progress", required=False)),
             columns=ColumnsConfig.from_dict(_block(global_cfg, "columns")),
             logging=LoggingConfig.from_dict(_block(global_cfg, "logging", required=False)),
-            harvard_staging=HarvardStagingConfig.from_dict(
-                _block(raw, "harvard_staging"),
-                scope=parsed_scope,
-            ),
-            harvard_generator_audit=HarvardGeneratorAuditConfig.from_dict(
-                _block(raw, "harvard_generator_audit", required=False),
-                scope=parsed_scope,
-            ),
-            harvard_mapping_direction=HarvardMappingDirectionConfig.from_dict(
-                _block(raw, "harvard_mapping_direction", required=False),
-                scope=parsed_scope,
-            ),
             coverage=coverage,
             weights=WeightsConfig.from_dict(
                 weights_cfg,
@@ -2153,11 +1471,17 @@ class HsSyncConfig:
         self,
         *,
         block: dict[str, Any],
-        key: str,) -> Path:
+        key: str,
+    ) -> Path:
         source = require_str(
             block.get("source", "repo"),
             key=f"{key}.source",
         ).strip().lower()
+
+        if source != "repo":
+            raise ValueError(
+                f"{key}.source must be 'repo', got {source!r}."
+            )
 
         path = Path(
             require_str(
@@ -2166,26 +1490,24 @@ class HsSyncConfig:
             )
         )
 
-        if source == "repo":
-            # Resolve against repo.references; allow optional leading "references".
-            if path.parts and path.parts[0] == "references":
-                path = Path(*path.parts[1:])
+        # Allow paths with or without the leading "references/".
+        if path.parts and path.parts[0] == "references":
+            path = Path(*path.parts[1:])
 
-            return get_repo_references_dir() / path
+        return get_repo_references_dir() / path
 
-        if source == "data":
-            # Resolve against data.references; allow optional leading "references".
-            if path.parts and path.parts[0] == "references":
-                path = Path(*path.parts[1:])
-
-            return get_data_dir("references") / path
-
-        raise ValueError(
-            f"{key}.source must be 'repo' or 'data', got {source!r}."
-        )
 
     def comtrade_hs_correlation_root(self) -> Path:
-        return self.reference_path("comtrade.hs_correlation_groups")
+        mapping_dir = self.coverage.mappings.resolve_dir()
+
+        if mapping_dir.name != "normalized":
+            raise ValueError(
+                "Expected HS correlation mappings under a normalized/ directory, "
+                f"got {mapping_dir}"
+            )
+
+        return mapping_dir.parent
+
 
     def reference_path(self, dotted_key: str) -> Path:
         parts = [part.strip() for part in dotted_key.split(".") if part.strip()]

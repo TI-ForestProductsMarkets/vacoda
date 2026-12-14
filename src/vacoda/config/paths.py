@@ -28,6 +28,7 @@ PATHS_CONFIG_NAME = "paths.yaml"
 PATHS_CONFIG_PATH = CONFIG_DIR / PATHS_CONFIG_NAME
 
 
+
 def validate_paths_config(cfg: dict[str, Any]) -> None:
     """Validate required paths.yaml structure."""
     get_required_value(cfg, ("storage_root",), config_name=PATHS_CONFIG_NAME)
@@ -43,27 +44,21 @@ def validate_paths_config(cfg: dict[str, Any]) -> None:
         "output",
         config_name=PATHS_CONFIG_NAME,
     )
-    metadata_cfg = get_required_block(
-        cfg,
-        "metadata",
-        config_name=PATHS_CONFIG_NAME,
-    )
     repo_cfg = get_required_block(
         cfg,
         "repo",
         config_name=PATHS_CONFIG_NAME,
     )
 
-    for key in ("root", "raw", "external", "interim", "processed", "references", "release"):
+    for key in ("root", "raw", "external", "interim", "processed", "release"):
         get_required_value(data_cfg, (key,), config_name=f"{PATHS_CONFIG_NAME}: data")
 
     for key in ("root", "figures", "logs", "reports", "manifests"):
         get_required_value(output_cfg, (key,), config_name=f"{PATHS_CONFIG_NAME}: output")
 
-    get_required_value(metadata_cfg, ("root",), config_name=f"{PATHS_CONFIG_NAME}: metadata")
-
     for key in ("root", "references", "geography"):
         get_required_value(repo_cfg, (key,), config_name=f"{PATHS_CONFIG_NAME}: repo")
+
 
 
 def load_paths_config(config_path: Path | None = None) -> dict[str, Any]:
@@ -248,23 +243,6 @@ def get_output_dir(kind: str, cfg: dict[str, Any] | None = None) -> Path:
 def get_log_dir(cfg: dict[str, Any] | None = None) -> Path:
     """Return configured log directory."""
     return get_output_dir("logs", cfg=cfg)
-
-
-def get_metadata_paths(cfg: dict[str, Any] | None = None) -> dict[str, Path]:
-    """
-    Return metadata parquet paths from paths.yaml.
-
-    Skips metadata.root.
-    """
-    if cfg is None:
-        cfg = load_paths_config()
-    metadata_cfg = cfg.get("metadata", {})
-
-    return {
-        key: require_path(value, key=f"metadata.{key}")
-        for key, value in metadata_cfg.items()
-        if key != "root"
-    }
 
 
 def get_figure_dir(cfg: dict[str, Any] | None = None) -> Path:
