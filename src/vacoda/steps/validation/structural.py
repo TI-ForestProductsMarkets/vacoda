@@ -520,7 +520,8 @@ def audit_structural_integrity(
                             cif_fob_unresolved_reason IS NULL
                             OR cif_fob_unresolved_reason NOT IN (
                                 'zero_value_minimal_quantity',
-                                'zero_value_non_mass_quantity'
+                                'zero_value_non_mass_quantity',
+                                'zero_value_no_quantity'
                             )
                         )
                     )

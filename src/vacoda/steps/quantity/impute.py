@@ -46,9 +46,9 @@ def impute_missing_quantities(
         method,
         min_reference_rows,
     )
-    logger.info("input_path", input_path)
-    logger.info("output_path", output_path)
-    logger.info("threads", int(cfg.engine.threads))
+    logger.info("Input path: %s", input_path)
+    logger.info("Output path: %s", output_path)
+    logger.info("Threads: %s", int(cfg.engine.threads))
 
 
     with TemporaryDirectory(dir=output_path.parent) as temp_dir:
