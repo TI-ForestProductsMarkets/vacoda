@@ -28,30 +28,42 @@ from vacoda.pipeline.checkpoint import (
 
 KEY = ("year", "exporter_iso", "importer_iso", "target_cmd")
 PREPARED_EXTRA = {
-    "export_value_fob", 
-    "import_value_cif", 
+    ## Trade value
+    "trade_value_reconciled_constant_usd",
+
+    ## Trade value evidence and CIF/FOB adjustment
+    "export_value_fob",
+    "import_value_cif",
     "import_value_fob_corrected",
-    "export_synchronized_quantity_kg", 
-    "import_synchronized_quantity_kg",
-    "export_synchronized_quantity_source", 
-    "import_synchronized_quantity_source",
-    "pair_uses_estimated_weight", 
-    "pair_uses_weight_proxy",
-    "trade_value_reconciled_constant_usd", 
     "cif_fob_factor_applied",
-    "cif_fob_factor_applied_source", 
-    "reconciliation_status",
-    "reconciliation_method_applied", 
-    "trade_synced_quantity_method",
-    "trade_synced_quantity_status", 
-    "quantity_availability_case",
-    "product_year_median_unit_value", 
-    "product_year_log_unit_value_mad",
-    "unit_value_reference_observations", 
-    "exporter_adjusted_weight", 
+    "cif_fob_factor_applied_source",
+    "imputation_method",
+
+    ## Value reconciliation
+    "exporter_adjusted_weight",
     "importer_adjusted_weight",
-    "imputation_method"
+    "reconciliation_status",
+    "reconciliation_method_applied",
+
+    ## Reporting-side quantity evidence
+    "export_synchronized_quantity_kg",
+    "import_synchronized_quantity_kg",
+    "export_synchronized_quantity_source",
+    "import_synchronized_quantity_source",
+    "pair_uses_estimated_weight",
+
+    ## Quantity reconciliation
+    "export_quantity_reliability_weight",
+    "import_quantity_reliability_weight",
+    "quantity_availability_case",
+    "quantity_reconciliation_method",
+
+    ## Unit-value references
+    "product_year_median_unit_value",
+    "product_year_log_unit_value_mad",
+    "unit_value_reference_observations",
 }
+
 INFERENCE_EXTRA = {
     "training_selected", 
     "model_input_valid", 
@@ -98,13 +110,9 @@ PUBLIC_COLUMN_NAMES = {
     "export_synchronized_quantity_source": "export_quantity_source",
     "import_synchronized_quantity_source": "import_quantity_source",
     "pair_uses_estimated_weight": "uses_estimated_weight",
-    "pair_uses_weight_proxy": "uses_weight_proxy",
     "cif_fob_factor_applied": "cif_fob_factor",
     "cif_fob_factor_applied_source": "cif_fob_factor_source",
     "reconciliation_method_applied": "reconciliation_method",
-    "trade_synced_quantity_method": "quantity_sync_method",
-    "trade_synced_quantity_status": "quantity_sync_status",
-    "quantity_availability_case": "quantity_availability",
 
     "product_year_median_unit_value": "reference_uv",
     "product_year_log_unit_value_mad": "reference_log_uv_mad",
@@ -115,7 +123,13 @@ PUBLIC_COLUMN_NAMES = {
 
     "exporter_adjusted_weight": "exporter_trade_weight",
     "importer_adjusted_weight": "importer_trade_weight",
-    "n_imputed_value_rows": "n_imputed_cif_fob_factor_rows",
+    "imputation_method": "cif_fob_imputation_method",
+
+    ## Quantity reconciliation
+    "quantity_reconciliation_method": "quantity_sync_method",
+    "quantity_availability_case": "quantity_availability",
+    "export_quantity_reliability_weight": "exporter_quantity_weight",
+    "import_quantity_reliability_weight": "importer_quantity_weight",
 }
 
 PREPARED_FIELDS = {
@@ -179,10 +193,6 @@ def build_release_candidates(
     """
     start = perf_counter()
     prepared_fields = PREPARED_FIELDS | {quantity_col}
-    public_column_names = {
-        **PUBLIC_COLUMN_NAMES,
-        quantity_col: "trade_quantity_kg",
-    }
     quantity_sql = '"' + quantity_col.replace('"', '""') + '"'
 
     prepared_path = Path(prepared_input_path)
@@ -382,8 +392,8 @@ def build_release_candidates(
             )
 
 
-        # All four UV diagnostics use nominal reconciled USD / kg. The
-        # reference's value basis must be confirmed to match before publication.
+        # Unit-value diagnostics and product-year references use
+        # reconciled nominal trade values and quantities in kilograms.
         value = "p.trade_value_reconciled"
         qsync = f"p.{quantity_sql}"
         qmodel = "i.model_prediction_quantity_kg"
@@ -513,6 +523,7 @@ def build_release_candidates(
         )
 
         reference_year = value_cfg.method.reference_year
+        target_hs = cfg.scope.target_hs
 
         ## ============================================================
         # WRITE DATA DICTIONARY
@@ -524,6 +535,7 @@ def build_release_candidates(
             output_path=dictionary_standard_path,
             title="VACODA — Standard Data Dictionary",
             reference_year=reference_year,
+            target_hs=target_hs,
         )
 
         write_data_dictionary(
@@ -532,6 +544,7 @@ def build_release_candidates(
             output_path=dictionary_enriched_path,
             title="VACODA — Enriched Data Dictionary",
             reference_year=reference_year,
+            target_hs=target_hs,
         )
 
         logger.info("  Standard data dictionary: %s", dictionary_standard_path)

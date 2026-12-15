@@ -47,69 +47,83 @@ release:
       filename: "diagnostics/target_{target_hs_lower}_diagnostics.parquet"
 
   # Enriched inherits standard in this exact order and appends extras
-
   schema:
     standard:
-      # Trade identifiers
+      # Trade identifiers (4)
       - importer_iso
       - exporter_iso
       - year
       - target_cmd
 
-      # Quantity assessment
+      # Quantity assessment (3)
       - model_prediction_quantity_kg
       - quantity_reconciled_kg
       - quantity_deviation_score
 
-      # Value assessment (constant USD)
+      # Value assessment in constant USD (3)
       - model_prediction_value
       - trade_value_reconciled_constant_usd
       - value_deviation_score
 
-      # Model provenance
+      # Model provenance (2)
       - validation_model_name
       - value_validation_model_name
 
     enriched_additional:
-      # Original bilateral evidence
+      # Trade value evidence and CIF/FOB adjustment (6)
       - export_value_fob
       - import_value_cif
       - import_value_fob_corrected
+      - cif_fob_factor_applied
+      - cif_fob_factor_applied_source
+      - imputation_method
+
+      # Value reconciliation (4)
+      - exporter_adjusted_weight
+      - importer_adjusted_weight
+      - reconciliation_status
+      - reconciliation_method_applied
+
+      # Reporting-side quantity evidence (5)
       - export_synchronized_quantity_kg
       - import_synchronized_quantity_kg
       - export_synchronized_quantity_source
       - import_synchronized_quantity_source
       - pair_uses_estimated_weight
 
-      # Reconciliation and value provenance
-      - cif_fob_factor_applied
-      - cif_fob_factor_applied_source
-      - exporter_adjusted_weight
-      - importer_adjusted_weight
-      - reconciliation_status
-      - reconciliation_method_applied
-      - trade_synced_quantity_method
-      - trade_synced_quantity_status
+      # Quantity reconciliation (4)
+      - export_quantity_reliability_weight
+      - import_quantity_reliability_weight
       - quantity_availability_case
+      - quantity_reconciliation_method
 
-      # Unit-value evidence (four fields calculated by release_data.py)
+      # Unit-value references (3)
       - product_year_median_unit_value
       - product_year_log_unit_value_mad
       - unit_value_reference_observations
+
+      # Unit-value diagnostics (4)
+      # Calculated in build_release.py
       - trade_sync_uv_usd_per_kg
       - model_uv_usd_per_kg
       - trade_sync_uv_mad_distance
       - model_uv_mad_distance
 
-      # Validation/model evidence
+      # Model training and input eligibility (2)
       - training_selected
       - model_input_valid
+
+      # Model residuals (2)
       - quantity_log_residual
       - quantity_abs_log_residual
+
+      # Model categorical support (4)
       - exporter_seen
       - importer_seen
       - hs6_seen
       - hs4_seen
+
+      # Model type (1)
       - validation_model_type
 
   logging:

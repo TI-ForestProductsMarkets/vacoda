@@ -55,7 +55,7 @@ STAGE_SUMMARIES = {
     "hs_sync": ("Harmonize product classifications into the target HS revision."),
     "quantity": ("Standardize and prepare quantity evidence from reporting countries."),
     "cif_fob": ("Account for the CIF/FOB distinction in bilateral trade values."),
-    "trade_sync": ("Reconcile bilateral trade values and quantities."),
+    "trade_sync": ("Reconcile bilateral trade values using reliability weights based on [Bremer et al. (2025)](#7-references), and synchronize bilateral quantities."),
     "value": ("Prepare the reconciled trade values in constant USD."),
     "validation_prepared": ("Prepare eligible and consistent observations for Validation."),
     "validation_inference": ("Generate model-based quantity and value predictions."),
@@ -1039,6 +1039,16 @@ def build_release_report(
             f"The enriched dataset contains all {len(cfg.schema.standard)} standard columns "
             f"plus {len(cfg.schema.enriched_additional)} additional columns "
             f"({len(cfg.schema.enriched)} columns in total).",
+            "",
+            "## 7. References",
+            "",
+            "Bremer, T., Perger, J., & Schumacher, A. (2025). "
+            "A Methodology to Correct and Harmonize International Trade "
+            "Data in Mineral Resources. "
+            "*The International Trade Journal, 39*(4), 371–395. "
+            "[https://doi.org/10.1080/08853908.2024.2369306]"
+            "(https://doi.org/10.1080/08853908.2024.2369306).",
+            "",
         ]
         missing_stages = [r["stage"] for r in journey if r["stage_status"] != "read"]
         if missing_stages:
