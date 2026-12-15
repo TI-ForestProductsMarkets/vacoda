@@ -15,7 +15,11 @@ from typing import Any
 
 import duckdb
 
-from vacoda.steps.release.data_dictionary import write_data_dictionary
+from vacoda.steps.release.data_dictionary import (
+    VARIABLES,
+    PUBLIC_COLUMN_NAMES,
+    write_data_dictionary,
+)
 from vacoda.config.steps.release import ReleaseConfig
 from vacoda.config.steps.value import ValueConfig
 from vacoda.utils.sql import sql_literal
@@ -27,126 +31,7 @@ from vacoda.pipeline.checkpoint import (
 )
 
 KEY = ("year", "exporter_iso", "importer_iso", "target_cmd")
-PREPARED_EXTRA = {
-    ## Trade value
-    "trade_value_reconciled_constant_usd",
 
-    ## Trade value evidence and CIF/FOB adjustment
-    "export_value_fob",
-    "import_value_cif",
-    "import_value_fob_corrected",
-    "cif_fob_factor_applied",
-    "cif_fob_factor_applied_source",
-    "imputation_method",
-
-    ## Value reconciliation
-    "exporter_adjusted_weight",
-    "importer_adjusted_weight",
-    "reconciliation_status",
-    "reconciliation_method_applied",
-
-    ## Reporting-side quantity evidence
-    "export_synchronized_quantity_kg",
-    "import_synchronized_quantity_kg",
-    "export_synchronized_quantity_source",
-    "import_synchronized_quantity_source",
-    "pair_uses_estimated_weight",
-
-    ## Quantity reconciliation
-    "export_quantity_reliability_weight",
-    "import_quantity_reliability_weight",
-    "quantity_availability_case",
-    "quantity_reconciliation_method",
-
-    ## Unit-value references
-    "product_year_median_unit_value",
-    "product_year_log_unit_value_mad",
-    "unit_value_reference_observations",
-}
-
-INFERENCE_EXTRA = {
-    "training_selected", 
-    "model_input_valid", 
-    "quantity_log_residual",
-    "quantity_abs_log_residual", 
-    "exporter_seen", 
-    "importer_seen",
-    "hs6_seen", 
-    "hs4_seen", 
-    "validation_model_name", 
-    "validation_model_type",
-}
-DERIVED = {
-    "trade_sync_uv_usd_per_kg", 
-    "model_uv_usd_per_kg",
-    "trade_sync_uv_mad_distance", 
-    "model_uv_mad_distance",
-}
-
-## =============================================================
-# PUBLIC COLUMN NAMES
-## =============================================================
-
-PUBLIC_COLUMN_NAMES = {
-
-    ## Standard Release Columns
-    "importer_iso": "reporter",
-    "exporter_iso": "exporter",
-
-    "model_prediction_quantity_kg": "quantity_pred_kg",
-    "quantity_reconciled_kg": "quantity_obs_kg",
-
-    "model_prediction_value": "value_pred_usd",
-    "trade_value_reconciled_constant_usd": "value_obs_usd",
-
-    "validation_model_name": "model_quantity",
-    "value_validation_model_name": "model_value",
-
-
-    ## Enriched Release Columns
-    "import_value_fob_corrected": "import_value_fob",
-    "export_synchronized_quantity_kg": "export_quantity_kg",
-    "import_synchronized_quantity_kg": "import_quantity_kg",
-    "export_synchronized_quantity_source": "export_quantity_source",
-    "import_synchronized_quantity_source": "import_quantity_source",
-    "pair_uses_estimated_weight": "uses_estimated_weight",
-    "cif_fob_factor_applied": "cif_fob_factor",
-    "cif_fob_factor_applied_source": "cif_fob_factor_source",
-    "reconciliation_method_applied": "reconciliation_method",
-
-    "product_year_median_unit_value": "reference_uv",
-    "product_year_log_unit_value_mad": "reference_log_uv_mad",
-    "unit_value_reference_observations": "reference_observations",
-
-    "trade_sync_uv_usd_per_kg": "trade_uv_usd_per_kg",
-    "trade_sync_uv_mad_distance": "trade_uv_mad_distance",
-
-    "exporter_adjusted_weight": "exporter_trade_weight",
-    "importer_adjusted_weight": "importer_trade_weight",
-    "imputation_method": "cif_fob_imputation_method",
-
-    ## Quantity reconciliation
-    "quantity_reconciliation_method": "quantity_sync_method",
-    "quantity_availability_case": "quantity_availability",
-    "export_quantity_reliability_weight": "exporter_quantity_weight",
-    "import_quantity_reliability_weight": "importer_quantity_weight",
-}
-
-PREPARED_FIELDS = {
-    "trade_value_reconciled", *PREPARED_EXTRA,
-}
-INFERENCE_FIELDS = {
-    "model_prediction_quantity_kg",
-    "model_prediction_available",
-    *INFERENCE_EXTRA,
-}
-
-PLAUSIBILITY_FIELDS = {
-    "model_prediction_value",
-    "quantity_deviation_score",
-    "value_deviation_score",
-    "value_validation_model_name",
-}
 
 def _columns(con: duckdb.DuckDBPyConnection, path: Path) -> set[str]:
     return {
@@ -192,7 +77,6 @@ def build_release_candidates(
     release. Existing candidate paths require force=True to replace.
     """
     start = perf_counter()
-    prepared_fields = PREPARED_FIELDS | {quantity_col}
     quantity_sql = '"' + quantity_col.replace('"', '""') + '"'
 
     prepared_path = Path(prepared_input_path)
@@ -228,19 +112,36 @@ def build_release_candidates(
             "Enriched Release schema must contain all Standard columns."
         )
 
-    ## Check that all schema columns are mapped to known sources.
-    available = (
-        set(KEY)
-        | prepared_fields
-        | INFERENCE_FIELDS
-        | PLAUSIBILITY_FIELDS
-        | DERIVED
-    )
+    ## Resolve published variables from the data dictionary registry
+    unknown = set(enriched_cols) - VARIABLES.keys()
 
-    unknown = set(enriched_cols) - available
     if unknown:
-        raise ValueError(f"Release schema has unmapped columns: {sorted(unknown)}")
+        raise ValueError(
+            f"Release schema has undefined variables: {sorted(unknown)}"
+        )
 
+    fields_by_source = {
+        source: set()
+        for source in (
+            "key",
+            "prepared",
+            "inference",
+            "plausibility",
+            "derived",
+        )
+    }
+
+    for column in enriched_cols:
+        source = VARIABLES[column].source
+
+        if source not in fields_by_source:
+            raise ValueError(f"Invalid source '{source}' for Release variable '{column}'" )
+
+        fields_by_source[source].add(column)
+
+    if fields_by_source["key"] != set(KEY):
+        raise ValueError("Release schema must contain all bilateral key variables.")
+    
     filename = cfg.products.release.filename
     standard_path = staging_dir / filename
     enriched_path = standard_path.with_name(
@@ -326,12 +227,37 @@ def build_release_candidates(
         con.execute(f"PRAGMA threads={int(cfg.engine.threads)}")
         prepared_cols = _columns(con, prepared_path)
         inference_cols = _columns(con, inference_path)
-
         plausibility_cols = _columns(con, plausibility_path)
 
-        required_prepared = set(KEY) | prepared_fields
-        required_inference = set(KEY) | INFERENCE_FIELDS | {quantity_col}
-        required_plausibility = set(KEY) | PLAUSIBILITY_FIELDS
+        ## Required source fields and internal calculation dependencies
+
+        required_prepared = (
+            set(KEY)
+            | fields_by_source["prepared"]
+            | {
+                quantity_col,
+                "trade_value_reconciled",
+                "product_year_median_unit_value",
+                "product_year_log_unit_value_mad",
+            }
+        )
+
+        required_inference = (
+            set(KEY)
+            | fields_by_source["inference"]
+            | {
+                quantity_col,
+                "model_prediction_quantity_kg",
+                "model_prediction_available",
+                "validation_model_name",
+                "validation_model_type",
+            }
+        )
+
+        required_plausibility = (
+            set(KEY)
+            | fields_by_source["plausibility"]
+        )
 
         for label, missing in (
             ("prepared", required_prepared - prepared_cols),
@@ -377,9 +303,7 @@ def build_release_candidates(
         """).fetchone()[0]
         
         if quantity_conflicts:
-            raise RuntimeError(
-                f"Prepared/Inference quantity disagreement: {quantity_conflicts} rows"
-            )
+            raise RuntimeError(f"Prepared/Inference quantity disagreement: {quantity_conflicts} rows")
         
         missing = con.execute(f"""
             SELECT COUNT(*)
@@ -387,10 +311,7 @@ def build_release_candidates(
         """).fetchone()[0]
 
         if missing:
-            raise RuntimeError(
-                f"Plausibility is missing {missing} Prepared keys."
-            )
-
+            raise RuntimeError(f"Plausibility is missing {missing} Prepared keys.")
 
         # Unit-value diagnostics and product-year references use
         # reconciled nominal trade values and quantities in kilograms.
@@ -413,16 +334,40 @@ def build_release_candidates(
                     f"THEN ABS(LN({value}/{quantity}) - LN({median}))/{mad} "
                     f"ELSE NULL END")
 
-        expression = {
-            **{key: f'p."{key}"' for key in KEY},
-            **{key: f'p."{key}"' for key in prepared_fields},
-            **{key: f'i."{key}"' for key in INFERENCE_FIELDS},
-            **{key: f's."{key}"' for key in PLAUSIBILITY_FIELDS},
+        ## Derived Release calculations
+
+        derived_expressions = {
             "trade_sync_uv_usd_per_kg": uv_expression(qsync),
             "model_uv_usd_per_kg": uv_expression(qmodel),
             "trade_sync_uv_mad_distance": mad_expression(qsync),
             "model_uv_mad_distance": mad_expression(qmodel),
         }
+
+        missing_derived = (fields_by_source["derived"] - derived_expressions.keys() )
+
+        if missing_derived:
+            raise ValueError( f"Missing derived Release calculations: {sorted(missing_derived)}" )
+
+        ## Construct SQL expressions from the variable registry
+
+        source_aliases = {
+            "key": "p",
+            "prepared": "p",
+            "inference": "i",
+            "plausibility": "s",
+        }
+
+        expression = {}
+
+        for column in enriched_cols:
+            source = VARIABLES[column].source
+
+            if source == "derived":
+                expression[column] = derived_expressions[column]
+            else:
+                alias = source_aliases[source]
+                expression[column] = f'{alias}."{column}"'
+        
         fields = ",\n".join(f'{expression[key]} AS "{key}"' for key in enriched_cols)
         con.execute(f"""
             CREATE TEMP VIEW release_evidence AS

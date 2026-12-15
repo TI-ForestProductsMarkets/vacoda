@@ -13,7 +13,10 @@ import duckdb
 
 from vacoda.config.steps.release import ReleaseConfig
 from vacoda.utils.sql import sql_literal
-from vacoda.steps.release.build_release import PUBLIC_COLUMN_NAMES, PREPARED_FIELDS, INFERENCE_FIELDS, DERIVED
+from vacoda.steps.release.data_dictionary import (
+    VARIABLES,
+    PUBLIC_COLUMN_NAMES,
+)
 
 KEY = ("year", "exporter_iso", "importer_iso", "target_cmd")
 
@@ -64,6 +67,15 @@ def audit_release_candidates(
         expected_standard = tuple(cfg.schema.standard)
         expected_enriched = tuple(cfg.schema.enriched)
 
+        ## Resolve source fields from the variable registry
+        unknown = set(expected_enriched) - VARIABLES.keys()
+
+        if unknown:
+            raise ValueError(f"Release schema has undefined variables: {sorted(unknown)}")
+
+        prepared_fields = { column for column in expected_enriched if VARIABLES[column].source == "prepared"}
+        inference_fields = { column for column in expected_enriched if VARIABLES[column].source == "inference"}
+
         def public_schema(columns):
             return tuple(PUBLIC_COLUMN_NAMES.get(c, c) for c in columns)
 
@@ -72,28 +84,25 @@ def audit_release_candidates(
             "enriched_schema_exact": actual["enriched"] == public_schema(expected_enriched),
         }
         needed = {
-            "prepared": set(KEY) | {
-                "trade_value_reconciled",
+            "prepared": set(KEY) | prepared_fields | {
                 quantity_col,
-                "imputation_method",
+                "trade_value_reconciled_constant_usd",
             },
-            "inference": set(KEY) | {
+
+            "inference": set(KEY) | inference_fields | {
                 "model_prediction_quantity_kg",
                 "model_prediction_available",
-                "hs6_seen",
-                "hs4_seen",
+                "validation_model_name",
                 "validation_model_type",
             },
+
             "standard": set(expected_standard) | {
                 "trade_value_reconciled_constant_usd",
                 quantity_col,
                 "model_prediction_quantity_kg",
             },
-            "enriched": set(expected_enriched) | {
-                "trade_value_reconciled_constant_usd",
-                quantity_col,
-                "model_prediction_quantity_kg",
-            },
+
+            "enriched": set(expected_enriched),
         }
         missing = {
             name: sorted(
@@ -190,13 +199,10 @@ def audit_release_candidates(
                 IS DISTINCT FROM s."{quantity_col}"
         """).fetchone()[0])
 
-        # All non-derived enriched evidence must match its original source.
-        prepared_extra = sorted((set(expected_enriched) & PREPARED_FIELDS)
-                                - {"trade_value_reconciled", quantity_col})
-        inference_extra = sorted(
-            (set(expected_enriched) & INFERENCE_FIELDS)
-            - {"model_prediction_quantity_kg", "model_prediction_available"}
-        )
+        # Published Prepared and Inference evidence must match its original source.
+        prepared_extra = sorted(prepared_fields - {quantity_col})
+        inference_extra = sorted(inference_fields - {"model_prediction_quantity_kg"})
+
         metrics["prepared_enriched_evidence_mismatches"] = int(con.execute(f"""
             SELECT COUNT(*) FROM prepared p JOIN enriched e
             ON {" AND ".join(f"p.{k} = e.{k}" for k in KEY)}
