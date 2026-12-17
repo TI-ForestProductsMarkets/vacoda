@@ -224,6 +224,54 @@ def test_build_comtrade_ingestion_layer_returns_skipped_existing(tmp_path: Path,
     assert "COMTRADE STAGING SKIPPED" in "\n".join(caplog.messages)
 
 
+def test_build_comtrade_ingestion_layer_force_rebuilds_existing_output(
+    tmp_path: Path,
+) -> None:
+    cfg = _make_cfg(tmp_path)
+    raw_dir = cfg.input_glob().parent
+    raw_dir.mkdir(parents=True, exist_ok=True)
+    (raw_dir / "comtrade_2024.csv").write_text(
+        "ReporterISO,CommodityCode,QtyUnitCode,QtyUnitAbbr,"
+        "AltQtyUnitCode,AltQtyUnitAbbr,PrimaryValue,Year\n"
+        "DEU,440112,8,kg,8,kg,100,2024\n",
+        encoding="utf-8",
+    )
+
+    output_path = cfg.output_path()
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame({"stale_column": ["old output"]}).to_parquet(
+        output_path,
+        index=False,
+    )
+
+    logger = staging.Logger("ingestion-force-test")
+    skipped = staging.build_comtrade_ingestion_layer(
+        cfg=cfg,
+        run_id="run-before-force",
+        force=False,
+        logger=logger,
+    )
+    assert skipped["status"] == "skipped_existing"
+    assert list(pd.read_parquet(output_path).columns) == ["stale_column"]
+
+    rebuilt = staging.build_comtrade_ingestion_layer(
+        cfg=cfg,
+        run_id="run-forced-rebuild",
+        force=True,
+        logger=logger,
+    )
+
+    assert rebuilt["status"] == "completed"
+    assert rebuilt["ready_for_hs_sync"] is True
+    staged = pd.read_parquet(output_path)
+    assert "stale_column" not in staged.columns
+    assert staged.loc[0, "source_hs"] == "DEU"
+    assert staged.loc[0, "source_cmd"] == "440112"
+    assert staged.loc[0, "primary_value"] == 100.0
+    audit = pd.read_csv(cfg.audit_path())
+    assert set(audit["run_id"]) == {"run-forced-rebuild"}
+
+
 def test_build_comtrade_ingestion_layer_happy_path_with_mocked_duckdb(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
