@@ -19,6 +19,12 @@ def parse_args() -> argparse.Namespace:
     )
 
     parser.add_argument(
+        "--force-all",
+        action="store_true",
+        help="Force all steps to run, ignoring existing checkpoints.",
+    )
+
+    parser.add_argument(
         "--target-hs",
         type=str,
         default=None,
@@ -64,6 +70,7 @@ def main() -> None:
     
     run_pipeline(
         require_confirmation=False if args.no_confirm else None,
+        force_run_all=True if args.force_all else None,
         target_hs=args.target_hs,
         min_year=args.min_year,
         max_year=args.max_year,
