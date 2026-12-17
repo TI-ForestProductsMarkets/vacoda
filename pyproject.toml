@@ -5,12 +5,14 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "vacoda"
 version = "1.8.0"
-description = "VAlidation of COmtrade DAta - A Python package for validating and preprocessing UN-Comtrade data for trade analysis."
+description = "VAlidation of COmtrade DAta - A Python package for validating UN-Comtrade data for trade analysis."
 authors = [
     {name = "Pooja Saxena"},
     ]
 readme = "README.md"
 requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE"]
 
 dependencies = [
     # Core data handling
