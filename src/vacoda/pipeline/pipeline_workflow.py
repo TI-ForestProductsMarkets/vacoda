@@ -1606,12 +1606,10 @@ def run_pipeline(
             except Exception as exc:
                 duration_seconds = perf_counter() - start
                 pipeline_status = "failed"
-                logger.error(
-                    "%s Step failed: %s — %s: %s",
+                logger.exception(
+                    "%s Step failed: %s",
                     get_symbols("cross"),
                     step_name,
-                    type(exc).__name__,
-                    exc,
                 )
 
                 manifest_rows.append(
