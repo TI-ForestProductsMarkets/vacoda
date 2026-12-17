@@ -3035,8 +3035,8 @@ def build_validation_report(
     release_readiness_path: Path,
     model_predictions_path: Path,
     value_model_predictions_path: Path,
-    quantity_history_path: Path,
-    value_history_path: Path,
+    quantity_history_path: Path | None,
+    value_history_path: Path | None,
     inference_path: Path, 
     run_id: str,
     force: bool = False,
@@ -3055,8 +3055,8 @@ def build_validation_report(
     inference_path = Path(inference_path)
     value_model_predictions_path = Path(value_model_predictions_path)
     model_predictions_path = Path(model_predictions_path)
-    quantity_history_path = Path(quantity_history_path)
-    value_history_path = Path(value_history_path)
+    quantity_history_path = Path(quantity_history_path) if quantity_history_path is not None else None
+    value_history_path = Path(value_history_path) if value_history_path is not None else None
 
     for label, path in (
         ("prepared Validation input", prepared_input_path),
@@ -3066,10 +3066,17 @@ def build_validation_report(
         ("Validation inference", inference_path),
         ("Quantity held-out predictions", model_predictions_path),
         ("Value held-out predictions", value_model_predictions_path),
+    ):
+        if not path.is_file():
+            raise FileNotFoundError(
+                f"{label} not found: {path}"
+            )
+
+    for label, path in (
         ("Quantity training history", quantity_history_path),
         ("Value training history", value_history_path),
     ):
-        if not path.is_file():
+        if path is not None and not path.is_file():
             raise FileNotFoundError(
                 f"{label} not found: {path}"
             )
@@ -4758,17 +4765,28 @@ def build_validation_report(
             figure_dir=figure_dir,
             target_hs=cfg.scope.target_hs,
         )
-        quantity_history_summary = _plot_embedding_training_history(
-            history_path=quantity_history_path,
-            output_path=figure_paths["quantity_training_history"],
-            title="Quantity model — training and internal-validation loss",
-        )
-        value_history_summary = _plot_embedding_training_history(
-            history_path=value_history_path,
-            output_path=figure_paths["value_training_history"],
-            title="Value model — training and internal-validation loss",
-        )
 
+        ## Training history plots only when training history files are provided
+        quantity_history_summary = None
+        value_history_summary = None
+
+        if quantity_history_path is not None:
+            quantity_history_summary = _plot_embedding_training_history(
+                history_path=quantity_history_path,
+                output_path=figure_paths["quantity_training_history"],
+                title="Quantity model — training and internal-validation loss",
+            )
+        else:
+            figure_paths.pop("quantity_training_history")
+
+        if value_history_path is not None:
+            value_history_summary = _plot_embedding_training_history(
+                history_path=value_history_path,
+                output_path=figure_paths["value_training_history"],
+                title="Value model — training and internal-validation loss",
+            )
+        else:
+            figure_paths.pop("value_training_history")
         oof_error_summary = _plot_quantity_error_and_mirror_disagreement(
             con=con,
             prepared_input_path=prepared_input_path,
@@ -5170,26 +5188,45 @@ def build_validation_report(
                 height=None,
             ), "",
             "### 8.3. Production model fitting", "",
-            "**Internal epoch-selection history (Phase A).** Training and "
-            "internal-validation losses are shown across epochs. The selected "
-            "epoch minimizes internal-validation loss; Phase B refits a fresh "
-            "network on the full selected training population for that many epochs.", "",
-            f"Selected epoch: **{value_history_summary['selected_epoch']}**; "
-            f"minimum internal-validation {value_history_summary['metric']} "
-            f"(log-target scale): **{value_history_summary['validation_loss']:.6f}**.", "",
-            markdown_image(
-                "Value model epoch-selection history",
-                figure_paths["value_training_history"],
-                document_path=report_path,
-                width=850,
-            ), "",
+            *(
+                [
+                    "**Internal epoch-selection history (Phase A).** Training and "
+                    "internal-validation losses are shown across epochs. The selected "
+                    "epoch minimizes internal-validation loss; Phase B refits a fresh "
+                    "network on the full selected training population for that many epochs.", "",
+
+                    f"Selected epoch: **{value_history_summary['selected_epoch']}**; "
+                    f"minimum internal-validation {value_history_summary['metric']} "
+                    f"(log-target scale): **{value_history_summary['validation_loss']:.6f}**.", "",
+
+                    markdown_image(
+                        "Value model epoch-selection history",
+                        figure_paths["value_training_history"],
+                        document_path=report_path,
+                        width=850,
+                    ), "",
+                ]
+                if value_history_summary is not None
+                else [
+                    "Internal epoch-selection history is not available "
+                    "for the selected value model.", "",
+                ]
+            ),
             f"The selected architecture was separately fitted to "
             f"**{_format_integer(fit_values.get('training_rows'))}** "
             f"training-selected observations "
             f"({int(fit_values['first_training_year'])}–"
-            f"{int(fit_values['last_training_year'])}). "
-            f"Recorded final training epochs: "
-            f"{_format_integer(fit_values.get('final_epochs'))}.", "",
+            f"{int(fit_values['last_training_year'])}).", "",
+
+            *(
+                [
+                    f"Recorded final training epochs: "
+                    f"{_format_integer(fit_values.get('final_epochs'))}.", "",
+                ]
+                if value_history_summary is not None
+                else []
+            ),
+            "",
             "### 8.4. Value prediction and diagnostics", "",
             f"Value predictions are available for "
             f"**{_format_integer(coverage_values.get('prediction_available'))}** "
@@ -5550,20 +5587,31 @@ def build_validation_report(
             "",
             _markdown_table(model_performance_display),
             "",
-            "**Production model epoch selection (Phase A).** Training and "
-            "internal-validation losses are measured on the internal split "
-            "of the selected training population; these are not the temporally "
-            "held-out out-of-fold metrics shown below. Phase B refits a fresh "
-            "network for the selected number of epochs.", "",
-            f"Selected epoch: **{quantity_history_summary['selected_epoch']}**; "
-            f"minimum internal-validation {quantity_history_summary['metric']} "
-            f"(log-target scale): **{quantity_history_summary['validation_loss']:.6f}**.", "",
-            markdown_image(
-                "Quantity model epoch-selection history",
-                figure_paths["quantity_training_history"],
-                document_path=report_path,
-                width=850,
-            ), "",
+            *(
+                [
+                    "**Production model epoch selection (Phase A).** Training and "
+                    "internal-validation losses are measured on the internal split "
+                    "of the selected training population; these are not the temporally "
+                    "held-out out-of-fold metrics shown below. Phase B refits a fresh "
+                    "network for the selected number of epochs.", "",
+
+                    f"Selected epoch: **{quantity_history_summary['selected_epoch']}**; "
+                    f"minimum internal-validation {quantity_history_summary['metric']} "
+                    f"(log-target scale): **{quantity_history_summary['validation_loss']:.6f}**.", "",
+
+                    markdown_image(
+                        "Quantity model epoch-selection history",
+                        figure_paths["quantity_training_history"],
+                        document_path=report_path,
+                        width=850,
+                    ), "",
+                ]
+                if quantity_history_summary is not None
+                else [
+                    "Internal epoch-selection history is not available "
+                    "for the selected quantity model.", "",
+                ]
+            ),
             "### 6.2. Performance by validation year",
             "",
             markdown_image(

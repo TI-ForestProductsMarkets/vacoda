@@ -247,7 +247,7 @@ def plot_grouped_error_bars(
     group_column: str,
     error_column: str = "ape",
     count_column: str | None = None,
-    min_observations: int = 100,
+    min_observations: int = 5,
     top_n: int | None = 20,
     title: str = "Model error by group",
     x_label: str = "Median APE (%)",

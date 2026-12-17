@@ -428,7 +428,7 @@ def plot_observed_vs_predicted_density(
     predicted_column: str,
     title: str = "Primary model: observed vs predicted CIF/FOB factor",
     gridsize: int = 45,
-    min_count: int = 3,
+    min_count: int = 1,
     lower_quantile: float = 0.001,
     upper_quantile: float = 0.995,
     ax: Axes | None = None,
