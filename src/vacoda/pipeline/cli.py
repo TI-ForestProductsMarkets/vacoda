@@ -7,9 +7,6 @@ from __future__ import annotations
 
 import argparse
 
-from vacoda.pipeline.pipeline_workflow import run_pipeline
-
-
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Run the VACODA master pipeline."
@@ -55,6 +52,16 @@ def parse_args() -> argparse.Namespace:
 def main() -> None:
     args = parse_args()
 
+    try:
+        from vacoda.pipeline.pipeline_workflow import run_pipeline
+    except FileNotFoundError as exc:
+        if type(exc).__name__ != "ProjectRootError":
+            raise
+
+        raise SystemExit(
+            f"\nVACODA configuration error:\n{exc}\n"
+        ) from None
+    
     run_pipeline(
         require_confirmation=False if args.no_confirm else None,
         target_hs=args.target_hs,

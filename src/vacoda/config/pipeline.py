@@ -13,7 +13,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from vacoda.config.base import CONFIG_DIR, load_yaml_config
+from vacoda.config.base import CONFIG_DIR, load_yaml_config, as_path
 from vacoda.config.paths import get_output_dir
 
 
@@ -83,7 +83,7 @@ class PipelineStepConfig:
 
         return cls(
             enabled=bool(cfg.get("enabled", True)),
-            config=Path(require_str(cfg.get("config"), key=f"{key}.config")),
+            config=as_path(require_str(cfg.get("config"), key=f"{key}.config")),
             expected_status=[str(status) for status in expected_status],
             required_ready_flag=required_ready_flag,
         )

@@ -315,8 +315,8 @@ def deflate_trade_values(
                 "importer_iso",
                 "target_cmd",
 
-                # Quantity candidates passed to Validation
-                "quantity_value_weighted_kg",
+                # Canonical reconciled quantity passed to Validation
+                "quantity_reconciled_kg",
 
                 # CIF–FOB provenance
                 "cif_fob_unresolved",
@@ -475,14 +475,14 @@ def deflate_trade_values(
             AND (
                 trade_value_reconciled IS NOT NULL
                 OR {CONSTANT_VALUE_COLUMN} IS NOT NULL
-                OR quantity_value_weighted_kg IS NOT NULL
+                OR quantity_reconciled_kg  IS NOT NULL
             )
             """
         ).fetchone()[0]
 
         if unresolved_violations:
             raise RuntimeError(
-                "Value output assigns monetary or weighted quantity "
+                "Value output assigns monetary or reconciled quantity "
                 "values to unresolved CIF–FOB observations: "
                 f"{unresolved_violations:,}."
             )
@@ -563,7 +563,7 @@ def deflate_trade_values(
         if not reference_factor_valid:
             raise RuntimeError(
                 "Reference-year Value rows do not have "
-                "usd_deflation_factor = 1."
+                f"{DEFLATION_FACTOR_COLUMN} = 1."
             )
 
         step_audit_passed = bool(

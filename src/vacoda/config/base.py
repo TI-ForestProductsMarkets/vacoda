@@ -6,13 +6,63 @@ Shared configuration utilities.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any
 import re
 from copy import deepcopy
 import yaml
 
-PROJECT_ROOT = Path(__file__).resolve().parents[3]
+def _is_project_root(path: Path) -> bool:
+    """Check whether a directory contains VACODA configuration files."""
+    return (
+        (path / "configs" / "pipeline.yaml").is_file()
+        and (path / "configs" / "paths.yaml").is_file()
+    )
+
+class ProjectRootError(FileNotFoundError):
+    """Raised when the VACODA project root cannot be located."""
+
+def discover_project_root() -> Path:
+    """Locate the VACODA project configuration root."""
+
+    # 1. Explicit environment configuration
+    configured_root = os.environ.get("VACODA_PROJECT_ROOT")
+
+    if configured_root:
+        candidate = Path(configured_root).expanduser().resolve()
+
+        if not _is_project_root(candidate):
+            raise ProjectRootError(
+                f"Invalid VACODA_PROJECT_ROOT: {candidate}. "
+                "Expected configs/pipeline.yaml and configs/paths.yaml."
+            )
+
+        return candidate
+
+    # 2. Current working directory and its parents
+    cwd = Path.cwd().resolve()
+
+    for candidate in (cwd, *cwd.parents):
+        if _is_project_root(candidate):
+            return candidate
+
+    # 3. Source repository for editable installations
+    source_path = Path(__file__).resolve()
+
+    for candidate in source_path.parents:
+        if _is_project_root(candidate):
+            return candidate
+
+    # 4. No valid project root found
+    raise ProjectRootError(
+        "Could not locate the VACODA project root. "
+        "Run VACODA from its repository directory or set "
+        "the VACODA_PROJECT_ROOT environment variable."
+    )
+
+
+PROJECT_ROOT = discover_project_root()
 
 ## subdirectories under configs/ for different config types
 CONFIG_DIR = PROJECT_ROOT / "configs"
@@ -213,9 +263,12 @@ def get_run_config_path(name: str) -> Path:
 
     return CONFIG_RUNS_DIR / name
 
-def load_yaml_config(path: Path) -> dict[str, Any]:
-    """Load a YAML config file as a dictionary."""
-    if not path.exists():
+def load_yaml_config(path: str | Path) -> dict[str, Any]:
+    """Load a YAML configuration relative to the VACODA project root."""
+
+    path = as_path(path)
+
+    if not path.is_file():
         raise FileNotFoundError(f"Config file not found: {path}")
 
     with path.open("r", encoding="utf-8") as f:
@@ -226,7 +279,8 @@ def load_yaml_config(path: Path) -> dict[str, Any]:
 
     if not isinstance(cfg, dict):
         raise TypeError(
-            f"Expected YAML config to contain a dict, got {type(cfg).__name__}: {path}"
+            f"Expected YAML config to contain a dict, "
+            f"got {type(cfg).__name__}: {path}"
         )
 
     return cfg

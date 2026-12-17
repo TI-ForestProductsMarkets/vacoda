@@ -839,7 +839,7 @@ def run_value_output_audit(
                     AND (
                         {nominal_value_column} IS NOT NULL
                         OR {CONSTANT_VALUE_COLUMN} IS NOT NULL
-                        OR quantity_value_weighted_kg IS NOT NULL
+                        OR quantity_reconciled_kg  IS NOT NULL
                     )
                 )
             FROM read_parquet({output_sql})
