@@ -23,6 +23,13 @@ __pycache__/
 .hypothesis/
 .pyre/
 
+# VACODA example-generated artifacts
+/examples/data/external/
+/examples/data/interim/
+/examples/data/processed/
+/examples/data/release/
+/examples/output/
+
 # Virtual environments
 .venv/
 venv/

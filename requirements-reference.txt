@@ -1,3 +1,15 @@
+# VACODA reference dependency environment
+# Python version: 3.12.3
+#
+# Exact dependency versions recorded from the reference
+# execution environment to support reproducibility.
+#
+# For standard installation, use pyproject.toml instead.
+#
+# Reference environment installation:
+#   python -m pip install -r requirements-reference.txt
+#   python -m pip install --no-deps .
+
 altair==6.1.0
 annotated-types==0.7.0
 anyio==4.13.0
@@ -132,7 +144,6 @@ typing-inspection==0.4.2
 typing_extensions==4.15.0
 urllib3==2.6.3
 uvicorn==0.46.0
-vacoda @ file:///home/saxena/Projects/vacoda
 vulture==2.16
 watchdog==6.0.0
 wcwidth==0.8.1

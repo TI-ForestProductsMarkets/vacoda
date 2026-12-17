@@ -3,11 +3,13 @@
 ## Please set the storage_root and project_root paths according to your environment.
 storage_root: "/storage/vacoda"
 project_root: "/home/saxena/Projects/vacoda"
+example_storage_root: "{project_root}/examples"
 
 ### Derived paths
 data:
   root: "{storage_root}/data"
   raw: "{data.root}/raw"
+  example_raw: "{example_storage_root}/data/raw/api/single"
   external: "{data.root}/external"
   interim: "{data.root}/interim"
   processed: "{data.root}/processed"

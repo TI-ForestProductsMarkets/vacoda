@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from vacoda.config.base import (
+    PROJECT_ROOT,
     CONFIG_DIR,
     get_required_block,
     get_required_value,
@@ -60,10 +61,16 @@ def validate_paths_config(cfg: dict[str, Any]) -> None:
         get_required_value(repo_cfg, (key,), config_name=f"{PATHS_CONFIG_NAME}: repo")
 
 
-
-def load_paths_config(config_path: Path | None = None) -> dict[str, Any]:
-    """Load, resolve, and validate configs/paths.yaml."""
+def load_paths_config(
+    config_path: Path | None = None,
+) -> dict[str, Any]:
+    """Load, resolve, and validate paths.yaml."""
     cfg = load_yaml_config(config_path or PATHS_CONFIG_PATH)
+
+    if os.environ.get("VACODA_EXAMPLE_MODE") == "1":
+        cfg["project_root"] = str(PROJECT_ROOT)
+        cfg["storage_root"] = cfg["example_storage_root"]
+
     cfg = resolve_placeholders(cfg, config_name="paths.yaml")
     validate_paths_config(cfg)
     return cfg
@@ -111,6 +118,11 @@ def get_data_dir(stage: str, cfg: dict[str, Any] | None = None) -> Path:
 
     return require_path(data_cfg[stage], key=f"data.{stage}")
 
+def get_example_raw_dir(
+    cfg: dict[str, Any] | None = None,
+) -> Path:
+    """Return the raw example data directory."""
+    return get_data_dir("example_raw", cfg=cfg)
 
 def get_repo_root(cfg: dict[str, Any] | None = None) -> Path:
     """Return repository root directory from paths.yaml repo block."""
