@@ -1,0 +1,12 @@
+check_name,status,observed_value,expected_value,details
+row_count_matches_input,pass,5003,5003,Corrected-trade rows must equal estimated-rate input rows.
+duplicate_bilateral_keys,pass,0,0,n_duplicate_keys
+eligible_rows_not_corrected,pass,0,0,n_eligible_not_corrected
+ineligible_rows_corrected,pass,0,0,n_ineligible_corrected
+invalid_corrected_rows,pass,0,0,n_invalid_corrected_rows
+values_when_not_applied,pass,0,0,n_values_when_not_applied
+formula_failures,pass,0,0,n_formula_failures
+direction_failures,pass,0,0,n_direction_failures
+prediction_interval_failures,pass,0,0,n_interval_failures
+corrected_rows_present,pass,4263,> 0,At least one row must receive a CIF/FOB correction.
+ready_for_impute,pass,True,True,All corrected-trade integrity checks must pass.

@@ -1,0 +1,165 @@
+{
+  "artifact": {
+    "exists": true,
+    "mtime_ns": 1797588156516861867,
+    "path": "/home/saxena/Projects/vacoda/examples/data/interim/cif_fob/target_h5/cif_fob_runs/cif_fob_upper_limit_1p435/target_h5_cif_fob_estimated_rates.parquet",
+    "size_bytes": 620905
+  },
+  "artifact_name": "cif_fob_estimated_rates",
+  "created_at": "2026-12-18T11:02:36",
+  "extra": {
+    "enabled_estimation_runs": [
+      "hist_gradient_boosting__model_5_full_history",
+      "hist_gradient_boosting_weighted__model_5_full_history",
+      "log_linear_regression__model_5_full_history"
+    ],
+    "holdout_year": 2025,
+    "maximum_factor": 1.4347538771401211,
+    "minimum_factor": 1.0,
+    "model_run_fingerprints": {
+      "hist_gradient_boosting__model_5_full_history": "e38acc7f0b82ef170c5d11380f6e1208ff687a5b40f10d38cce4ab39b0c7cd82",
+      "hist_gradient_boosting_weighted__model_5_full_history": "34510f9a4afa8d48a089213dde1f3aaf0f2d6a1d46dede0506767e6c685efb0c",
+      "log_linear_regression__model_5_full_history": "d051301abf3c3fad1cf6b86106c1b5a64615ccda55071d1372eb5343e2324139"
+    },
+    "model_selection": {
+      "aggregation": "holdout_row_weighted",
+      "metric": "mae_log_factor",
+      "production_predictor_set": "model_5_full_history",
+      "selection_years": [
+        2021,
+        2022,
+        2023,
+        2024
+      ],
+      "tie_break": "run_name"
+    },
+    "primary_estimation_run": "hist_gradient_boosting_weighted__model_5_full_history",
+    "selection_score": 0.05813820602970471
+  },
+  "schema_version": 1,
+  "semantic_fingerprint": "3283673041672b71c27f1967d3667baa3121f29e0744673a405ab410abc84f7d",
+  "semantic_payload": {
+    "artifact": "cif_fob_estimated_rates",
+    "cache_version": 2,
+    "common": {
+      "cache_version": 2,
+      "sample_definition": {
+        "exclude_proxy_weights": true,
+        "maximum_factor": 1.4347538771401211,
+        "minimum_evidence_value_usd": 0.0,
+        "minimum_factor": 1.0,
+        "representation_weighting": {
+          "value_band": {
+            "boundaries_usd": [
+              10000,
+              100000,
+              1000000,
+              10000000
+            ],
+            "enabled": true,
+            "maximum_weight": 3.0,
+            "minimum_weight": 0.25,
+            "normalize_mean_to_one": true
+          }
+        },
+        "source_weights": {
+          "direct_estimated_weight": 0.75,
+          "direct_reported_weight": 1.0,
+          "mirror_estimated_weight": 0.25,
+          "mirror_reported_weight": 0.5
+        },
+        "training_factor_sources": [
+          "direct"
+        ]
+      },
+      "scope": {
+        "max_year": 2025,
+        "min_year": 2017,
+        "target_hs": "H5"
+      },
+      "validation": {
+        "latest_holdout_year": 2025,
+        "strategy": "latest_year",
+        "temporal_backtest": {
+          "enabled": true,
+          "metrics": [
+            "median_ape",
+            "mean_ape",
+            "p90_ape",
+            "p95_ape",
+            "rmse_log_factor",
+            "r2_log_factor",
+            "spearman_correlation",
+            "observed_p95",
+            "predicted_p95",
+            "upper_tail_median_ape",
+            "upper_tail_p90_ape"
+          ],
+          "minimum_training_years": 4,
+          "output": {
+            "fold_product": "temporal_validation_folds",
+            "summary_product": "temporal_validation_summary"
+          },
+          "strategy": "expanding_window",
+          "upper_tail_threshold": 1.25,
+          "validation_years": []
+        },
+        "validation_years": [
+          2021,
+          2022,
+          2023,
+          2024,
+          2025
+        ]
+      }
+    },
+    "enabled_estimation_runs": [
+      "hist_gradient_boosting__model_5_full_history",
+      "hist_gradient_boosting_weighted__model_5_full_history",
+      "log_linear_regression__model_5_full_history"
+    ],
+    "input": {
+      "exists": true,
+      "mtime_ns": 1797581583300668150,
+      "path": "/home/saxena/Projects/vacoda/examples/data/interim/cif_fob/target_h5/target_h5_cif_fob_training_features.parquet",
+      "size_bytes": 665661
+    },
+    "model_run_fingerprints": {
+      "hist_gradient_boosting__model_5_full_history": "e38acc7f0b82ef170c5d11380f6e1208ff687a5b40f10d38cce4ab39b0c7cd82",
+      "hist_gradient_boosting_weighted__model_5_full_history": "34510f9a4afa8d48a089213dde1f3aaf0f2d6a1d46dede0506767e6c685efb0c",
+      "log_linear_regression__model_5_full_history": "d051301abf3c3fad1cf6b86106c1b5a64615ccda55071d1372eb5343e2324139"
+    },
+    "model_selection": {
+      "aggregation": "holdout_row_weighted",
+      "metric": "mae_log_factor",
+      "production_predictor_set": "model_5_full_history",
+      "selection_years": [
+        2021,
+        2022,
+        2023,
+        2024
+      ],
+      "tie_break": "run_name"
+    },
+    "prediction_columns_by_run": {
+      "hist_gradient_boosting__model_5_full_history": {
+        "full_predicted_factor": "hgb__model_5_full_history_estimated_cif_fob_factor",
+        "full_predicted_log_factor": "hgb__model_5_full_history_predicted_log_cif_fob_factor",
+        "holdout_predicted_factor": "hgb__model_5_full_history_holdout_predicted_factor",
+        "holdout_predicted_log_factor": "hgb__model_5_full_history_holdout_predicted_log_factor"
+      },
+      "hist_gradient_boosting_weighted__model_5_full_history": {
+        "full_predicted_factor": "hgb_wgt__model_5_full_history_estimated_cif_fob_factor",
+        "full_predicted_log_factor": "hgb_wgt__model_5_full_history_predicted_log_cif_fob_factor",
+        "holdout_predicted_factor": "hgb_wgt__model_5_full_history_holdout_predicted_factor",
+        "holdout_predicted_log_factor": "hgb_wgt__model_5_full_history_holdout_predicted_log_factor"
+      },
+      "log_linear_regression__model_5_full_history": {
+        "full_predicted_factor": "ols__model_5_full_history_estimated_cif_fob_factor",
+        "full_predicted_log_factor": "ols__model_5_full_history_predicted_log_cif_fob_factor",
+        "holdout_predicted_factor": "ols__model_5_full_history_holdout_predicted_factor",
+        "holdout_predicted_log_factor": "ols__model_5_full_history_holdout_predicted_log_factor"
+      }
+    }
+  }
+}

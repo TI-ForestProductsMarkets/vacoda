@@ -1,0 +1,79 @@
+{
+  "schema_version": 1,
+  "step_name": "publication",
+  "run_id": "20261218_091138",
+  "config": {
+    "sha256": "12f4dc2b6b55c0eaa2f387bf158940bb5ae1d630312d5468ad2f38e07ed6e15e",
+    "excluded_paths": []
+  },
+  "input": {
+    "candidate_standard": {
+      "path": "/home/saxena/Projects/vacoda/examples/data/release/target_h5/.staging/20261218_091138/vacoda_target_h5_dataset.parquet",
+      "exists": true,
+      "size_bytes": 170200,
+      "sha256": "7f90c57f77ed1e065feaedc318ab2c098252210e3746dc2f5546137ea3e25f0c"
+    },
+    "candidate_enriched": {
+      "path": "/home/saxena/Projects/vacoda/examples/data/release/target_h5/.staging/20261218_091138/vacoda_target_h5_dataset_enriched.parquet",
+      "exists": true,
+      "size_bytes": 631550,
+      "sha256": "9b01cd3ada54a38693640dc7a14dfaaae961eaa2b32184a851a2e1946f610135"
+    },
+    "dictionary_standard": {
+      "path": "/home/saxena/Projects/vacoda/examples/data/release/target_h5/.staging/20261218_091138/data_dictionary_standard.md",
+      "exists": true,
+      "size_bytes": 2690,
+      "sha256": "eae51667f290bd53de52b8023de7ebb2f3d59d8f343c9fb7c5e0943a08c82960"
+    },
+    "dictionary_enriched": {
+      "path": "/home/saxena/Projects/vacoda/examples/data/release/target_h5/.staging/20261218_091138/data_dictionary_enriched.md",
+      "exists": true,
+      "size_bytes": 13812,
+      "sha256": "5e59cca781892b6a4b35c63ce3d025c7c3da01f72658ed98430d2b8e2ed9b5d3"
+    }
+  },
+  "outputs": {
+    "dictionary_enriched": {
+      "path": "/home/saxena/Projects/vacoda/examples/data/release/target_h5/20261218_091138/data_dictionary_enriched.md",
+      "exists": true,
+      "size_bytes": 13812,
+      "mtime_ns": 1797581505943665870,
+      "sha256": "5e59cca781892b6a4b35c63ce3d025c7c3da01f72658ed98430d2b8e2ed9b5d3"
+    },
+    "dictionary_standard": {
+      "path": "/home/saxena/Projects/vacoda/examples/data/release/target_h5/20261218_091138/data_dictionary_standard.md",
+      "exists": true,
+      "size_bytes": 2690,
+      "mtime_ns": 1797581505939665870,
+      "sha256": "eae51667f290bd53de52b8023de7ebb2f3d59d8f343c9fb7c5e0943a08c82960"
+    },
+    "enriched": {
+      "path": "/home/saxena/Projects/vacoda/examples/data/release/target_h5/20261218_091138/vacoda_target_h5_dataset_enriched.parquet",
+      "exists": true,
+      "size_bytes": 631550,
+      "mtime_ns": 1797581505926665870,
+      "sha256": "9b01cd3ada54a38693640dc7a14dfaaae961eaa2b32184a851a2e1946f610135"
+    },
+    "enriched_metadata": {
+      "path": "/home/saxena/Projects/vacoda/examples/data/release/target_h5/20261218_091138/vacoda_target_h5_dataset_enriched.metadata.json",
+      "exists": true,
+      "size_bytes": 2767,
+      "mtime_ns": 1797581505951665870,
+      "sha256": "34ea1a99f6cc4e9884c2b4d2f34b7548379a847503c0f93d6e50fc5e5d25fe95"
+    },
+    "standard": {
+      "path": "/home/saxena/Projects/vacoda/examples/data/release/target_h5/20261218_091138/vacoda_target_h5_dataset.parquet",
+      "exists": true,
+      "size_bytes": 170200,
+      "mtime_ns": 1797581505916665869,
+      "sha256": "7f90c57f77ed1e065feaedc318ab2c098252210e3746dc2f5546137ea3e25f0c"
+    },
+    "standard_metadata": {
+      "path": "/home/saxena/Projects/vacoda/examples/data/release/target_h5/20261218_091138/vacoda_target_h5_dataset.metadata.json",
+      "exists": true,
+      "size_bytes": 1748,
+      "mtime_ns": 1797581505947665870,
+      "sha256": "32dac02063bad947a418e5c51745afe8672fa5330fc6cd30f0f7c65e95bd5edc"
+    }
+  }
+}

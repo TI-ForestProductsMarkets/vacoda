@@ -1,0 +1,42 @@
+{
+  "artifact": {
+    "exists": true,
+    "mtime_ns": 1797588218060863681,
+    "path": "/home/saxena/Projects/vacoda/examples/data/processed/validation/target_h5/plausibility/refwin_2_0__n30__uv2p5/target_h5_quantity_plausibility.parquet",
+    "size_bytes": 142499
+  },
+  "artifact_name": "validation_plausibility",
+  "created_at": "2026-12-18T11:03:38",
+  "schema_version": 1,
+  "semantic_fingerprint": "4485e660ec2da50f32eae16619c4b345e8bafcc394b7000009fa5cb46686f883",
+  "semantic_payload": {
+    "implementation": {
+      "exists": true,
+      "mtime_ns": 1796804997088399832,
+      "path": "/home/saxena/Projects/vacoda/src/vacoda/steps/validation/plausibility.py",
+      "size_bytes": 28923
+    },
+    "inference": {
+      "exists": true,
+      "mtime_ns": 1797588217461863663,
+      "path": "/home/saxena/Projects/vacoda/examples/data/processed/validation/target_h5/inference/refwin_2_0__n30__uv2p5/target_h5_inference.parquet",
+      "size_bytes": 424672
+    },
+    "primary_model_name": "ridge",
+    "quantity_calibrations": {
+      "ridge": {
+        "exists": true,
+        "mtime_ns": 1797588217819863674,
+        "path": "/home/saxena/Projects/vacoda/examples/data/processed/validation/target_h5/calibration/refwin_2_0__n30__uv2p5/target_h5_quantity_ridge_plausibility.parquet",
+        "size_bytes": 26126
+      }
+    },
+    "value_calibration": {
+      "exists": true,
+      "mtime_ns": 1797588217955863678,
+      "path": "/home/saxena/Projects/vacoda/examples/data/processed/validation/target_h5/calibration/refwin_2_0__n30__uv2p5/target_h5_value_plausibility.parquet",
+      "size_bytes": 15730
+    },
+    "value_model_name": "ridge"
+  }
+}

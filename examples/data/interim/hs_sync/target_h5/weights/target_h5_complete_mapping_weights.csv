@@ -1,0 +1,17 @@
+source_hs,source_cmd,target_hs,target_cmd,conversion_need,hs_sync_method,relationship_original,actual_mapping_category,n_target_codes,allocation_weight,allocation_strategy,allocation_is_assumption
+H5,440111,H5,440111,easy_without_weights,already_target,,already_target,1,1.0,deterministic,False
+H5,440112,H5,440112,easy_without_weights,already_target,,already_target,1,1.0,deterministic,False
+H5,440131,H5,440131,easy_without_weights,already_target,,already_target,1,1.0,deterministic,False
+H5,440711,H5,440711,easy_without_weights,already_target,,already_target,1,1.0,deterministic,False
+H5,440712,H5,440712,easy_without_weights,already_target,,already_target,1,1.0,deterministic,False
+H5,441011,H5,441011,easy_without_weights,already_target,,already_target,1,1.0,deterministic,False
+H5,441231,H5,441231,easy_without_weights,already_target,,already_target,1,1.0,deterministic,False
+H5,470321,H5,470321,easy_without_weights,already_target,,already_target,1,1.0,deterministic,False
+H6,440111,H5,440111,easy_without_weights,direct_1_to_1,1:1,actual_to_single_target,1,1.0,deterministic,False
+H6,440112,H5,440112,easy_without_weights,direct_1_to_1,1:1,actual_to_single_target,1,1.0,deterministic,False
+H6,440131,H5,440131,easy_without_weights,direct_1_to_1,1:1,actual_to_single_target,1,1.0,deterministic,False
+H6,440711,H5,440711,easy_without_weights,deterministic_n_to_1,n:1,actual_to_single_target,1,1.0,deterministic,False
+H6,440712,H5,440712,easy_without_weights,deterministic_n_to_1,n:1,actual_to_single_target,1,1.0,deterministic,False
+H6,441011,H5,441011,easy_without_weights,direct_1_to_1,1:1,actual_to_single_target,1,1.0,deterministic,False
+H6,441231,H5,441231,easy_without_weights,direct_1_to_1,1:1,actual_to_single_target,1,1.0,deterministic,False
+H6,470321,H5,470321,easy_without_weights,direct_1_to_1,1:1,actual_to_single_target,1,1.0,deterministic,False

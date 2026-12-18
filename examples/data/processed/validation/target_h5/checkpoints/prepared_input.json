@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "step_name": "prepared_input",
+  "run_id": "20261218_091219",
+  "config": {
+    "sha256": "dd538bfdd5f4c8156076fe4a09e5a0a5294d45230b8823c00cccfd5e98f20d65",
+    "excluded_paths": []
+  },
+  "input": {
+    "validation_input": {
+      "path": "/home/saxena/Projects/vacoda/examples/data/interim/value/target_h5/comtrade_target_h5_value_deflated.parquet",
+      "exists": true,
+      "size_bytes": 1751911,
+      "mtime_ns": 1797588182821862642,
+      "sha256": "164ad36bd8c7366807c2bf2e3a71342e01d4255fae3770bd5d21c682f34fd64a"
+    }
+  },
+  "output": {
+    "path": "/home/saxena/Projects/vacoda/examples/data/processed/validation/target_h5/prepared/comtrade_target_h5_prepared.parquet",
+    "exists": true,
+    "size_bytes": 1751911,
+    "mtime_ns": 1797588184419862689,
+    "sha256": "164ad36bd8c7366807c2bf2e3a71342e01d4255fae3770bd5d21c682f34fd64a"
+  }
+}

@@ -1,0 +1,83 @@
+{
+  "artifact": {
+    "exists": true,
+    "mtime_ns": 1797588203502863252,
+    "path": "/home/saxena/Projects/vacoda/examples/data/processed/validation/target_h5/model/quantity/refwin_2_0__n30__uv2p5/evaluation/emb_mlp_bs4096_lr0p001/folds/2024/predictions.parquet",
+    "size_bytes": 16864
+  },
+  "artifact_name": "validation_model_emb_mlp_bs4096_lr0p001_2024_predictions",
+  "created_at": "2026-12-18T11:03:23",
+  "extra": {
+    "held_out_year": 2024,
+    "model_name": "emb_mlp_bs4096_lr0p001",
+    "prediction_rows": 506
+  },
+  "schema_version": 1,
+  "semantic_fingerprint": "2be43b3311e798791fa0605bc87e8598ab8be9ab5ba6b72a03c1f872047a9bd5",
+  "semantic_payload": {
+    "artifact": "validation_model_cross_validation_fold",
+    "data": {
+      "semantic_sha256": "5a34efb0375bc2053d9eaae42ef120f9580647f2dc626f29e7a414eeb45a36c7",
+      "training_rows": 3376,
+      "validation_rows": 506
+    },
+    "features": {
+      "categorical": [
+        "exporter_iso",
+        "importer_iso",
+        "target_cmd",
+        "target_hs4"
+      ],
+      "numeric": {
+        "trade_value_reconciled_constant_usd": {
+          "transform": "log"
+        },
+        "year": {
+          "transform": "none"
+        }
+      }
+    },
+    "model": {
+      "name": "emb_mlp_bs4096_lr0p001",
+      "parameters": {
+        "batch_size": 4096,
+        "early_stopping": true,
+        "exporter_embedding_dim": 16,
+        "hidden_layer_1": 128,
+        "hidden_layer_2": 64,
+        "hs4_embedding_dim": 16,
+        "importer_embedding_dim": 16,
+        "internal_validation_fraction": 0.1,
+        "learning_rate": 0.001,
+        "loss": "mae",
+        "max_epochs": 70,
+        "min_delta": 0.001,
+        "patience": 5,
+        "product_embedding_dim": 32
+      },
+      "type": "embedding_mlp"
+    },
+    "random_seed": 42,
+    "scope": {
+      "target_hs": "H5"
+    },
+    "target": {
+      "column": "quantity_reconciled_kg",
+      "transform": "log"
+    },
+    "validation": {
+      "held_out_year": 2024,
+      "strategy": "expanding_window",
+      "training_years": [
+        2017,
+        2018,
+        2019,
+        2020,
+        2021,
+        2022,
+        2023
+      ],
+      "year_column": "year"
+    }
+  }
+}

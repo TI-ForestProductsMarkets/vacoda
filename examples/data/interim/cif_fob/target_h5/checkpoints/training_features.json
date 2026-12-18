@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "step_name": "training_features",
+  "run_id": "20261218_091219",
+  "config": {
+    "sha256": "706216c200eadebfc8caef234c610a23d389978aa4d81b602c8de6c8b0d7c862",
+    "excluded_paths": [
+      "engine.threads"
+    ]
+  },
+  "input": {
+    "training_sample": {
+      "path": "/home/saxena/Projects/vacoda/examples/data/interim/cif_fob/target_h5/target_h5_cif_fob_training_sample.parquet",
+      "exists": true,
+      "size_bytes": 393515,
+      "mtime_ns": 1797581582466668125,
+      "sha256": "a540a4f4d120e9795a71afaffb56759b379970d9ba3c242d40b2a2fe3c33200a"
+    },
+    "geography": {
+      "path": "/home/saxena/Projects/vacoda/references/geography/production/country_geography.parquet",
+      "exists": true,
+      "size_bytes": 14568,
+      "mtime_ns": 1784706112762634960,
+      "sha256": "5c666f68de479ba503970e647cfb76eaaaf957e56fc51848f77b04222efb961b"
+    },
+    "pair_geography": {
+      "path": "/home/saxena/Projects/vacoda/references/geography/production/country_pair_geography.parquet",
+      "exists": true,
+      "size_bytes": 1218014,
+      "mtime_ns": 1784706112768634960,
+      "sha256": "536da9cee319695eaab694a1f1e823ca542a3536cfc42bb60ac3fd402780ffcc"
+    },
+    "geography_crosswalk": {
+      "path": "/home/saxena/Projects/vacoda/references/geography/production/country_crosswalk.parquet",
+      "exists": true,
+      "size_bytes": 3872,
+      "mtime_ns": 1784706112762634960,
+      "sha256": "3e399d3df055cb2df8efb579e80a3c27fff73adff5a9fb51cdf00b5d9fec7ef8"
+    },
+    "oil_price": {
+      "path": "/home/saxena/Projects/vacoda/references/macroeconomic/oil_prices/prepared/annual_oil_prices.parquet",
+      "exists": true,
+      "size_bytes": 3966,
+      "mtime_ns": 1788339313672278777,
+      "sha256": "731d3245e0f52b6d61a2f23ef91e16b45dfa45fc83aa9d85cb18ae1ceb61f137"
+    }
+  },
+  "output": {
+    "path": "/home/saxena/Projects/vacoda/examples/data/interim/cif_fob/target_h5/target_h5_cif_fob_training_features.parquet",
+    "exists": true,
+    "size_bytes": 665661,
+    "mtime_ns": 1797581583300668150,
+    "sha256": "ae75224b056f530d2942e823b205c2721517f54301f31e608eb8c0e597cc5832"
+  }
+}

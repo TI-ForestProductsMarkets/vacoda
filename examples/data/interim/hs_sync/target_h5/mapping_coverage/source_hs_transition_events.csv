@@ -1,0 +1,13 @@
+ReporterCode,ReporterISO,ReporterDesc,previous_year,transition_year,year_gap,from_classification_code,to_classification_code
+40,AUT,Austria,2021.0,2022,1.0,H5,H6
+76,BRA,Brazil,2021.0,2022,1.0,H5,H6
+124,CAN,Canada,2021.0,2022,1.0,H5,H6
+156,CHN,China,2021.0,2022,1.0,H5,H6
+246,FIN,Finland,2021.0,2022,1.0,H5,H6
+251,FRA,France,2021.0,2022,1.0,H5,H6
+276,DEU,Germany,2021.0,2022,1.0,H5,H6
+360,IDN,Indonesia,2021.0,2022,1.0,H5,H6
+392,JPN,Japan,2021.0,2022,1.0,H5,H6
+616,POL,Poland,2021.0,2022,1.0,H5,H6
+752,SWE,Sweden,2021.0,2022,1.0,H5,H6
+842,USA,USA,2021.0,2022,1.0,H5,H6

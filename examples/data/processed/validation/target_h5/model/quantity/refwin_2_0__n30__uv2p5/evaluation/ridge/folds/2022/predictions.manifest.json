@@ -1,0 +1,68 @@
+{
+  "artifact": {
+    "exists": true,
+    "mtime_ns": 1797588185555862723,
+    "path": "/home/saxena/Projects/vacoda/examples/data/processed/validation/target_h5/model/quantity/refwin_2_0__n30__uv2p5/evaluation/ridge/folds/2022/predictions.parquet",
+    "size_bytes": 18926
+  },
+  "artifact_name": "validation_model_ridge_2022_predictions",
+  "created_at": "2026-12-18T11:03:05",
+  "extra": {
+    "held_out_year": 2022,
+    "model_name": "ridge",
+    "prediction_rows": 517
+  },
+  "schema_version": 1,
+  "semantic_fingerprint": "1263273eaf292377f1baedfcaa3e6b6fe2c158fe8ae6cb7fcb7378f0b2d8e4e3",
+  "semantic_payload": {
+    "artifact": "validation_model_cross_validation_fold",
+    "data": {
+      "semantic_sha256": "4e18aee8cc3784352f4a05f95826a702a43c51924aff3a433b7be73d28525cf2",
+      "training_rows": 2368,
+      "validation_rows": 517
+    },
+    "features": {
+      "categorical": [
+        "exporter_iso",
+        "importer_iso",
+        "target_cmd",
+        "target_hs4"
+      ],
+      "numeric": {
+        "trade_value_reconciled_constant_usd": {
+          "transform": "log"
+        },
+        "year": {
+          "transform": "none"
+        }
+      }
+    },
+    "model": {
+      "name": "ridge",
+      "parameters": {
+        "alpha": 1.0
+      },
+      "type": "ridge"
+    },
+    "random_seed": 42,
+    "scope": {
+      "target_hs": "H5"
+    },
+    "target": {
+      "column": "quantity_reconciled_kg",
+      "transform": "log"
+    },
+    "validation": {
+      "held_out_year": 2022,
+      "strategy": "expanding_window",
+      "training_years": [
+        2017,
+        2018,
+        2019,
+        2020,
+        2021
+      ],
+      "year_column": "year"
+    }
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "step_name": "prepare_input",
+  "run_id": "20261217_153351",
+  "config": {
+    "sha256": "267e0f3ec19f00d107cf0557b773b79c05f7f48c473b465efb8129fed1cc8515",
+    "excluded_paths": []
+  },
+  "input": {
+    "prepared": {
+      "path": "/home/saxena/Projects/vacoda/examples/data/processed/validation/target_h5/prepared/comtrade_target_h5_prepared.parquet",
+      "exists": true,
+      "size_bytes": 1750041,
+      "mtime_ns": 1797517224279984075,
+      "sha256": "dd65c98820091177e09a7e1ad4cfb56344f119bbb8d1f8646376a638c91ebf2d"
+    },
+    "inference": {
+      "path": "/home/saxena/Projects/vacoda/examples/data/processed/validation/target_h5/inference/refwin_2_0__n30__uv2p5/target_h5_inference.parquet",
+      "exists": true,
+      "size_bytes": 424665,
+      "mtime_ns": 1797517245702984706,
+      "sha256": "f5c0c56b85ee747e59b41973d08569ad83141806a0fbb645340a0bf66adfa83e"
+    },
+    "plausibility": {
+      "path": "/home/saxena/Projects/vacoda/examples/data/processed/validation/target_h5/plausibility/refwin_2_0__n30__uv2p5/target_h5_quantity_plausibility.parquet",
+      "exists": true,
+      "size_bytes": 142202,
+      "mtime_ns": 1797517246071984717,
+      "sha256": "f40da9ef82bb914f0a62ef1920c22732ac2c3d7ca642d60ef9c6e70d41608d28"
+    }
+  },
+  "output": {
+    "path": "/home/saxena/Projects/vacoda/examples/data/processed/validation/target_h5/prepared/comtrade_target_h5_prepared.parquet",
+    "exists": true,
+    "size_bytes": 1750041,
+    "mtime_ns": 1797517224279984075,
+    "sha256": "dd65c98820091177e09a7e1ad4cfb56344f119bbb8d1f8646376a638c91ebf2d"
+  }
+}

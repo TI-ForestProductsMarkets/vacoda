@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "step_name": "deflated_trade",
+  "run_id": "20261218_091219",
+  "config": {
+    "sha256": "73b7f236b8371f9f767db33df1f0aa6700a7b6412471a1e1632c3c36e6340cea",
+    "excluded_paths": [
+      "engine.threads"
+    ]
+  },
+  "input": {
+    "trade_sync_input": {
+      "path": "/home/saxena/Projects/vacoda/examples/data/interim/trade_sync/target_h5/comtrade_target_h5_trade_synced.parquet",
+      "exists": true,
+      "size_bytes": 1708908,
+      "mtime_ns": 1797588175707862433,
+      "sha256": "cf150caaf0599bff4d440c0adeeb9804835f7c4c54a8531e234ba8295a085e6d"
+    },
+    "prepared_deflator": {
+      "path": "/home/saxena/Projects/vacoda/references/macroeconomic/us_gdp_deflator/prepared/us_gdp_deflator_annual.parquet",
+      "exists": true,
+      "size_bytes": 3851,
+      "mtime_ns": 1797588182555862634,
+      "sha256": "b024e289b48d81418d516d9a81c0e2d3683aa622897730be9a457d2cc8d2bc0f"
+    }
+  },
+  "output": {
+    "path": "/home/saxena/Projects/vacoda/examples/data/interim/value/target_h5/comtrade_target_h5_value_deflated.parquet",
+    "exists": true,
+    "size_bytes": 1751911,
+    "mtime_ns": 1797588182821862642,
+    "sha256": "164ad36bd8c7366807c2bf2e3a71342e01d4255fae3770bd5d21c682f34fd64a"
+  }
+}

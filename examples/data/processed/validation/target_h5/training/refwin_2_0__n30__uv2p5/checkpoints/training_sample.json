@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "step_name": "training_sample",
+  "run_id": "20261218_091219",
+  "config": {
+    "sha256": "e4284efecd6cb72631ca40f625d3d5bdbf4e33cf94c745b51f1a209fb8e6cf02",
+    "excluded_paths": []
+  },
+  "input": {
+    "quantity_selection": {
+      "path": "/home/saxena/Projects/vacoda/examples/data/processed/validation/target_h5/prepared/comtrade_target_h5_prepared.parquet",
+      "exists": true,
+      "size_bytes": 1751911,
+      "mtime_ns": 1797588184419862689,
+      "sha256": "164ad36bd8c7366807c2bf2e3a71342e01d4255fae3770bd5d21c682f34fd64a"
+    }
+  },
+  "output": {
+    "path": "/home/saxena/Projects/vacoda/examples/data/processed/validation/target_h5/training/refwin_2_0__n30__uv2p5/comtrade_target_h5_training_sample.parquet",
+    "exists": true,
+    "size_bytes": 1889639,
+    "mtime_ns": 1797588185266862714,
+    "sha256": "8155e1c3382ccbacc326abd38f554efd88a117961879c7ffa24a479aa39f784b"
+  }
+}

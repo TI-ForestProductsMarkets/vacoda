@@ -1,0 +1,41 @@
+{
+  "artifact": {
+    "exists": true,
+    "mtime_ns": 1797588157279861889,
+    "path": "/home/saxena/Projects/vacoda/examples/data/interim/cif_fob/target_h5/cif_fob_runs/cif_fob_upper_limit_1p435/target_h5_cif_fob_corrected.parquet",
+    "size_bytes": 967076
+  },
+  "artifact_name": "cif_fob_corrected_trade",
+  "created_at": "2026-12-18T11:02:37",
+  "extra": {
+    "audit_path": "/home/saxena/Projects/vacoda/examples/data/interim/cif_fob/target_h5/cif_fob_runs/cif_fob_upper_limit_1p435/target_h5_cif_fob_corrected.audit.csv",
+    "coverage_levels": [
+      0.8,
+      0.9
+    ],
+    "n_corrected_rows": 4263,
+    "n_rows": 5003
+  },
+  "schema_version": 1,
+  "semantic_fingerprint": "266e5a04066fd2c0783aa413ae3ad97eecfca85deb60cb5d1b0bb4b30e2143d1",
+  "semantic_payload": {
+    "artifact": "cif_fob_corrected_trade",
+    "cache_version": 2,
+    "coverage_levels": [
+      0.8,
+      0.9
+    ],
+    "estimated_rates": {
+      "exists": true,
+      "mtime_ns": 1797588156516861867,
+      "path": "/home/saxena/Projects/vacoda/examples/data/interim/cif_fob/target_h5/cif_fob_runs/cif_fob_upper_limit_1p435/target_h5_cif_fob_estimated_rates.parquet",
+      "size_bytes": 620905
+    },
+    "implementation_sha256": "c4ea596f72c61b3aa0fcc55afe1577b00417f100448323c904f861a084ad782e",
+    "target_hs": "H5",
+    "year_range": {
+      "max_year": 2025,
+      "min_year": 2017
+    }
+  }
+}

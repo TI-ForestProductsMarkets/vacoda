@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "step_name": "training_sample",
+  "run_id": "20261218_091219",
+  "config": {
+    "sha256": "706216c200eadebfc8caef234c610a23d389978aa4d81b602c8de6c8b0d7c862",
+    "excluded_paths": [
+      "engine.threads"
+    ]
+  },
+  "input": {
+    "mirror_pairs": {
+      "path": "/home/saxena/Projects/vacoda/examples/data/interim/cif_fob/target_h5/target_h5_cif_fob_mirror_pairs.parquet",
+      "exists": true,
+      "size_bytes": 307895,
+      "mtime_ns": 1797581582277668120,
+      "sha256": "451702bbd704ff42b407c692f4f86d018631c664da024bd39ea7f0e3ca6d3362"
+    }
+  },
+  "output": {
+    "path": "/home/saxena/Projects/vacoda/examples/data/interim/cif_fob/target_h5/target_h5_cif_fob_training_sample.parquet",
+    "exists": true,
+    "size_bytes": 393515,
+    "mtime_ns": 1797581582466668125,
+    "sha256": "a540a4f4d120e9795a71afaffb56759b379970d9ba3c242d40b2a2fe3c33200a"
+  }
+}

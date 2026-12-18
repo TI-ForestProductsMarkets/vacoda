@@ -1,0 +1,36 @@
+{
+  "artifact": {
+    "exists": true,
+    "mtime_ns": 1797588210268863451,
+    "path": "/home/saxena/Projects/vacoda/examples/data/processed/validation/target_h5/model/quantity/refwin_2_0__n30__uv2p5/target_h5_selected_model.parquet",
+    "size_bytes": 1564
+  },
+  "artifact_name": "validation_selected_model",
+  "created_at": "2026-12-18T11:03:30",
+  "extra": {
+    "selected_model_name": "ridge",
+    "selected_model_type": "ridge",
+    "selection_metric": "mae_log",
+    "selection_value": 0.5834517127158454
+  },
+  "schema_version": 1,
+  "semantic_fingerprint": "b04d99470ef9c320bc31f42f15956da5f4a4478aebc15bf8b7f71e5b6b86fb93",
+  "semantic_payload": {
+    "artifact": "validation_selected_model",
+    "cache_version": 1,
+    "scope": {
+      "target_hs": "H5"
+    },
+    "selection": {
+      "direction": "minimize",
+      "metric": "mae_log"
+    },
+    "source": {
+      "model_predictions_sha256": "2a7ab2814af9c0e4446b3c6a325a18abe8f38263ade5a0100b1fa48337ff161c"
+    },
+    "target": {
+      "column": "quantity_reconciled_kg",
+      "transform": "log"
+    }
+  }
+}

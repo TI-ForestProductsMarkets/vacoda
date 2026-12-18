@@ -1,0 +1,169 @@
+{
+  "schema_version": 1,
+  "step_name": "diagnostics",
+  "run_id": "20261218_091138",
+  "config": {
+    "sha256": "5b8750d4d6a27adc0d550bd66c18cd815e1fb2eb225f53b394d7ae531c47256a",
+    "excluded_paths": []
+  },
+  "input": {
+    "standard": {
+      "path": "/home/saxena/Projects/vacoda/examples/data/release/target_h5/20261218_091138/vacoda_target_h5_dataset.parquet",
+      "exists": true,
+      "size_bytes": 170200,
+      "mtime_ns": 1797581505916665869,
+      "sha256": null
+    },
+    "enriched": {
+      "path": "/home/saxena/Projects/vacoda/examples/data/release/target_h5/20261218_091138/vacoda_target_h5_dataset_enriched.parquet",
+      "exists": true,
+      "size_bytes": 631550,
+      "mtime_ns": 1797581505926665870,
+      "sha256": null
+    },
+    "sources": {
+      "cif_fob": {
+        "path": "/home/saxena/Projects/vacoda/examples/data/interim/cif_fob/target_h5/comtrade_target_h5_cif_fob_corrected.parquet",
+        "exists": true,
+        "size_bytes": 964915,
+        "mtime_ns": 1797512781156853133,
+        "sha256": null
+      },
+      "hs_sync": {
+        "path": "/home/saxena/Projects/vacoda/examples/data/interim/hs_sync/target_h5/applied/comtrade_target_h5_hs_synced.parquet",
+        "exists": true,
+        "size_bytes": 1439039,
+        "mtime_ns": 1797504647438613427,
+        "sha256": null
+      },
+      "ingestion": {
+        "path": "/home/saxena/Projects/vacoda/examples/data/interim/ingestion/api_single/comtrade_api_single_annual_hs_staged.parquet",
+        "exists": true,
+        "size_bytes": 955393,
+        "mtime_ns": 1797504634387613042,
+        "sha256": null
+      },
+      "quantity": {
+        "path": "/home/saxena/Projects/vacoda/examples/data/interim/quantity/target_h5/comtrade_target_h5_quantity_synced.parquet",
+        "exists": true,
+        "size_bytes": 1643571,
+        "mtime_ns": 1797504651313613541,
+        "sha256": null
+      },
+      "trade_sync": {
+        "path": "/home/saxena/Projects/vacoda/examples/data/interim/trade_sync/target_h5/target_h5_trade_value_reconciled.parquet",
+        "exists": true,
+        "size_bytes": 1186635,
+        "mtime_ns": 1797517216637983850,
+        "sha256": null
+      },
+      "validation_inference": {
+        "path": "/home/saxena/Projects/vacoda/examples/data/processed/validation/target_h5/inference/refwin_2_0__n30__uv2p5/target_h5_inference.parquet",
+        "exists": true,
+        "size_bytes": 424665,
+        "mtime_ns": 1797517245702984706,
+        "sha256": null
+      },
+      "validation_plausibility": {
+        "path": "/home/saxena/Projects/vacoda/examples/data/processed/validation/target_h5/plausibility/refwin_2_0__n30__uv2p5/target_h5_quantity_plausibility.parquet",
+        "exists": true,
+        "size_bytes": 142202,
+        "mtime_ns": 1797517246071984717,
+        "sha256": null
+      },
+      "validation_prepared": {
+        "path": "/home/saxena/Projects/vacoda/examples/data/processed/validation/target_h5/prepared/comtrade_target_h5_prepared.parquet",
+        "exists": true,
+        "size_bytes": 1750041,
+        "mtime_ns": 1797517224279984075,
+        "sha256": null
+      },
+      "value": {
+        "path": "/home/saxena/Projects/vacoda/examples/data/interim/value/target_h5/comtrade_target_h5_value_deflated.parquet",
+        "exists": true,
+        "size_bytes": 1750041,
+        "mtime_ns": 1797517222767984031,
+        "sha256": null
+      }
+    }
+  },
+  "outputs": {
+    "annual_trade": {
+      "path": "/home/saxena/Projects/vacoda/examples/data/release/target_h5/20261218_091138/diagnostics/target_h5_diagnostics_annual_trade.parquet",
+      "exists": true,
+      "size_bytes": 2401,
+      "mtime_ns": 1797581506275665880,
+      "sha256": "27edcf2b3cf784d9fdfd474e3504d7fa58f7142f8a9d35a942bed23edcdf487c"
+    },
+    "availability": {
+      "path": "/home/saxena/Projects/vacoda/examples/data/release/target_h5/20261218_091138/diagnostics/target_h5_diagnostics_availability.parquet",
+      "exists": true,
+      "size_bytes": 1797,
+      "mtime_ns": 1797581506153665876,
+      "sha256": "d6a3072168d6624120311a1e505cd95afda08cbf20220b0b426326a2dd1b7dcd"
+    },
+    "country_trade": {
+      "path": "/home/saxena/Projects/vacoda/examples/data/release/target_h5/20261218_091138/diagnostics/target_h5_diagnostics_country_trade.parquet",
+      "exists": true,
+      "size_bytes": 1461,
+      "mtime_ns": 1797581506291665880,
+      "sha256": "c736775edc8dbd5da80bc6dfb4a00ea74c7f5672aca420c353d0589714f37436"
+    },
+    "distributions": {
+      "path": "/home/saxena/Projects/vacoda/examples/data/release/target_h5/20261218_091138/diagnostics/target_h5_diagnostics_distributions.parquet",
+      "exists": true,
+      "size_bytes": 7424,
+      "mtime_ns": 1797581506258665879,
+      "sha256": "a83636cf326d620ccb6709fb04379482dbb73fd6961fa412c4b6cc02e903d97a"
+    },
+    "feature_distributions": {
+      "path": "/home/saxena/Projects/vacoda/examples/data/release/target_h5/20261218_091138/diagnostics/target_h5_diagnostics_feature_distributions.parquet",
+      "exists": true,
+      "size_bytes": 2897,
+      "mtime_ns": 1797581506381665883,
+      "sha256": "63c17c514fae25023b27b4d4a502bac690156eeaf4f1f13d70decd7f3cbeb31b"
+    },
+    "journey": {
+      "path": "/home/saxena/Projects/vacoda/examples/data/release/target_h5/20261218_091138/diagnostics/target_h5_diagnostics_journey.parquet",
+      "exists": true,
+      "size_bytes": 933,
+      "mtime_ns": 1797581506067665874,
+      "sha256": "c74db4203d0ecad12e12f04ae0c4f66e546f99449400ef9362d40798a5810b71"
+    },
+    "main": {
+      "path": "/home/saxena/Projects/vacoda/examples/data/release/target_h5/20261218_091138/diagnostics/target_h5_diagnostics.parquet",
+      "exists": true,
+      "size_bytes": 4569,
+      "mtime_ns": 1797581506049665873,
+      "sha256": "793f262be21f009969f9f4bb1bb910ad9d576dbe7ea800674218c5bcf13acb1b"
+    },
+    "missing_observations": {
+      "path": "/home/saxena/Projects/vacoda/examples/data/release/target_h5/20261218_091138/diagnostics/target_h5_diagnostics_missing_observations.parquet",
+      "exists": true,
+      "size_bytes": 330,
+      "mtime_ns": 1797581506187665877,
+      "sha256": "b9815a2b34542c54be0bd86a017e89e05fb0465502393f3d62f8fe9ce3f622be"
+    },
+    "missing_reasons": {
+      "path": "/home/saxena/Projects/vacoda/examples/data/release/target_h5/20261218_091138/diagnostics/target_h5_diagnostics_missing_reasons.parquet",
+      "exists": true,
+      "size_bytes": 485,
+      "mtime_ns": 1797581506180665877,
+      "sha256": "1c542de73cbc68bfbf9a5cba921ac1021505612f99a596b29dca3ab4a38f1544"
+    },
+    "model_usage": {
+      "path": "/home/saxena/Projects/vacoda/examples/data/release/target_h5/20261218_091138/diagnostics/target_h5_diagnostics_model_usage.parquet",
+      "exists": true,
+      "size_bytes": 906,
+      "mtime_ns": 1797581506170665877,
+      "sha256": "f57848273a2f23fd7d667a3976859834a44ea0081cae6168fba52f952a4fa193"
+    },
+    "product_trade": {
+      "path": "/home/saxena/Projects/vacoda/examples/data/release/target_h5/20261218_091138/diagnostics/target_h5_diagnostics_product_trade.parquet",
+      "exists": true,
+      "size_bytes": 1243,
+      "mtime_ns": 1797581506306665881,
+      "sha256": "c9f86c681099ab41feefcfcf5375daa1385ac65018d8994c111d4bd2692fa9eb"
+    }
+  }
+}

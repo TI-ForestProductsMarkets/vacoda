@@ -1,0 +1,95 @@
+{
+  "schema_version": 1,
+  "step_name": "diagnostics",
+  "run_id": "20261218_091219",
+  "config": {
+    "sha256": "0d4b44f4018e7a94e1fd0193434e7d9c1608df6b2ea06f6b82b4e3f72786fff1",
+    "excluded_paths": []
+  },
+  "input": {
+    "training_sample": {
+      "path": "/home/saxena/Projects/vacoda/examples/data/processed/validation/target_h5/training/refwin_2_0__n30__uv2p5/comtrade_target_h5_training_sample.parquet",
+      "exists": true,
+      "size_bytes": 1889639,
+      "mtime_ns": 1797588185266862714,
+      "sha256": "8155e1c3382ccbacc326abd38f554efd88a117961879c7ffa24a479aa39f784b"
+    },
+    "structural_audit": {
+      "path": "/home/saxena/Projects/vacoda/examples/data/processed/validation/target_h5/audits/target_h5_structural_audit.parquet",
+      "exists": true,
+      "size_bytes": 4264,
+      "mtime_ns": 1797588184624862695,
+      "sha256": "3aba3073a2017f29bcf7fe3541ac41f4ee531f96018dfd8eba6d48d4694711d4"
+    },
+    "model_predictions": {
+      "path": "/home/saxena/Projects/vacoda/examples/data/processed/validation/target_h5/model/quantity/refwin_2_0__n30__uv2p5/target_h5_model_predictions.parquet",
+      "exists": true,
+      "size_bytes": 78299,
+      "mtime_ns": 1797588210179863448,
+      "sha256": "2a7ab2814af9c0e4446b3c6a325a18abe8f38263ade5a0100b1fa48337ff161c"
+    },
+    "selected_model": {
+      "path": "/home/saxena/Projects/vacoda/examples/data/processed/validation/target_h5/model/quantity/refwin_2_0__n30__uv2p5/target_h5_selected_model.parquet",
+      "exists": true,
+      "size_bytes": 1564,
+      "mtime_ns": 1797588210268863451,
+      "sha256": "311b6d7bccbd0ad8c21029a691cbc2a9a42dddac1bfadf849e52273767dee79b"
+    },
+    "inference": {
+      "path": "/home/saxena/Projects/vacoda/examples/data/processed/validation/target_h5/inference/refwin_2_0__n30__uv2p5/target_h5_inference.parquet",
+      "exists": true,
+      "size_bytes": 424672,
+      "mtime_ns": 1797588217461863663,
+      "sha256": "ed3c42a378f75138e1bafb0338df914602c276270236eb0123e82255d5eda916"
+    },
+    "inference_audit": {
+      "path": "/home/saxena/Projects/vacoda/examples/data/processed/validation/target_h5/audits/target_h5_inference_audit.parquet",
+      "exists": true,
+      "size_bytes": 17122,
+      "mtime_ns": 1797588217624863668,
+      "sha256": "c886f24f43849b112cc6c672ae6bc668dc1be8821bddb4a2c3e1e5e8ae5bf20d"
+    },
+    "value_model_predictions": {
+      "path": "/home/saxena/Projects/vacoda/examples/data/processed/validation/target_h5/model/value/refwin_2_0__n30__uv2p5/target_h5_value_model_predictions.parquet",
+      "exists": true,
+      "size_bytes": 24398,
+      "mtime_ns": 1797588216726863641,
+      "sha256": "59e6c8217cdef36f543992c774e6807b2431caa5ab613851c1ff9db7ec90c147"
+    },
+    "value_selected_model": {
+      "path": "/home/saxena/Projects/vacoda/examples/data/processed/validation/target_h5/model/value/refwin_2_0__n30__uv2p5/target_h5_value_selected_model.parquet",
+      "exists": true,
+      "size_bytes": 4733,
+      "mtime_ns": 1797588216734863642,
+      "sha256": "aca8a890eeb2b27c6a4039153936fb8842f38bf3a7ba3b2fc036a9e25be0e6bf"
+    },
+    "value_fitted_model": {
+      "path": "/home/saxena/Projects/vacoda/examples/data/processed/validation/target_h5/model/value/refwin_2_0__n30__uv2p5/target_h5_value_fitted_model.parquet",
+      "exists": true,
+      "size_bytes": 2902,
+      "mtime_ns": 1797588216921863647,
+      "sha256": "e972413f99dbd59d882451f9b744d54835ad5a923b3abea421a76922844348d2"
+    },
+    "plausibility": {
+      "path": "/home/saxena/Projects/vacoda/examples/data/processed/validation/target_h5/plausibility/refwin_2_0__n30__uv2p5/target_h5_quantity_plausibility.parquet",
+      "exists": true,
+      "size_bytes": 142499,
+      "mtime_ns": 1797588218060863681,
+      "sha256": "5451ffc0594a0e1ef3d0692bc5b09d939484b0286a112b53ccfb224f609b5734"
+    },
+    "release_readiness": {
+      "path": "/home/saxena/Projects/vacoda/examples/data/processed/validation/target_h5/audits/target_h5_release_readiness.parquet",
+      "exists": true,
+      "size_bytes": 14810,
+      "mtime_ns": 1797588218567863696,
+      "sha256": "ae92d16993c78062ddef6859ab6809f3b7af9fe1efa9cd17eb00217fda5c69f7"
+    }
+  },
+  "output": {
+    "path": "/home/saxena/Projects/vacoda/examples/data/processed/validation/target_h5/diagnostics/refwin_2_0__n30__uv2p5/target_h5_diagnostics.parquet",
+    "exists": true,
+    "size_bytes": 12505,
+    "mtime_ns": 1797588220050863739,
+    "sha256": "1088afb990d330e0c593f61c3cb1bb23876c6ed5e381a758aeaeeda0f42f1eff"
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "step_name": "structural_audit",
+  "run_id": "20261218_091219",
+  "config": {
+    "sha256": "d9a1bd3bb280a69fb31d0441a7a8b72c1287000cb9233d9aa5135825be0499be",
+    "excluded_paths": []
+  },
+  "input": {
+    "prepared_input": {
+      "path": "/home/saxena/Projects/vacoda/examples/data/processed/validation/target_h5/prepared/comtrade_target_h5_prepared.parquet",
+      "exists": true,
+      "size_bytes": 1751911,
+      "mtime_ns": 1797588184419862689,
+      "sha256": "164ad36bd8c7366807c2bf2e3a71342e01d4255fae3770bd5d21c682f34fd64a"
+    }
+  },
+  "output": {
+    "path": "/home/saxena/Projects/vacoda/examples/data/processed/validation/target_h5/audits/target_h5_structural_audit.parquet",
+    "exists": true,
+    "size_bytes": 4264,
+    "mtime_ns": 1797588184624862695,
+    "sha256": "3aba3073a2017f29bcf7fe3541ac41f4ee531f96018dfd8eba6d48d4694711d4"
+  }
+}

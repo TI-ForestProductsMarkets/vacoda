@@ -1,0 +1,63 @@
+{
+  "artifact": {
+    "exists": true,
+    "mtime_ns": 1797588210419863456,
+    "path": "/home/saxena/Projects/vacoda/examples/data/processed/validation/target_h5/model/quantity/refwin_2_0__n30__uv2p5/production/ridge/model.pkl",
+    "size_bytes": 2698
+  },
+  "artifact_name": "validation_production_model_bundle",
+  "created_at": "2026-12-18T11:03:30",
+  "extra": {
+    "final_epochs": null,
+    "model_name": "ridge",
+    "model_type": "ridge",
+    "training_rows": 4146
+  },
+  "schema_version": 1,
+  "semantic_fingerprint": "d1827dfd4e309cc10ee7a7436c04702d35e70bf1c54c99d3959b6128b007b0d9",
+  "semantic_payload": {
+    "artifact": "validation_fitted_model",
+    "component": "production_model_bundle",
+    "features": {
+      "categorical": [
+        "exporter_iso",
+        "importer_iso",
+        "target_cmd",
+        "target_hs4"
+      ],
+      "numeric": {
+        "trade_value_reconciled_constant_usd": {
+          "transform": "log"
+        },
+        "year": {
+          "transform": "none"
+        }
+      }
+    },
+    "fitting": {
+      "embedding_epoch_rule": "internal_validation_then_full_refit",
+      "procedure": "full_selected_population"
+    },
+    "model": {
+      "name": "ridge",
+      "parameters": {
+        "alpha": 1.0
+      },
+      "type": "ridge"
+    },
+    "random_seed": 42,
+    "scope": {
+      "target_hs": "H5"
+    },
+    "target": {
+      "column": "quantity_reconciled_kg",
+      "transform": "log"
+    },
+    "training_data": {
+      "max_year": 2025,
+      "min_year": 2017,
+      "rows": 4146,
+      "semantic_sha256": "02477d3ca834bc7bac808b3b1155c8b7a2688e5cdfa4c315908dc9568ce2bad4"
+    }
+  }
+}

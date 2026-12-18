@@ -1,0 +1,57 @@
+{
+  "artifact": {
+    "exists": true,
+    "mtime_ns": 1797588158138861915,
+    "path": "/home/saxena/Projects/vacoda/examples/data/interim/cif_fob/target_h5/cif_fob_runs/cif_fob_upper_limit_1p435/target_h5_cif_fob_diagnostics.parquet",
+    "size_bytes": 31998
+  },
+  "artifact_name": "cif_fob_primary_holdout_diagnostics",
+  "created_at": "2026-12-18T11:02:38",
+  "extra": {
+    "n_rows": 62,
+    "primary_run_name": "hist_gradient_boosting_weighted__model_5_full_history"
+  },
+  "schema_version": 1,
+  "semantic_fingerprint": "d9025f56d0ee9b826682a9f638cfa764ec9e3608e7888a1e81add1e00b019941",
+  "semantic_payload": {
+    "artifact": "cif_fob_primary_holdout_diagnostics",
+    "cache_version": 1,
+    "diagnostic_definition": {
+      "clean_estimation_only": true,
+      "direct_only": true,
+      "distance_bands": [
+        0,
+        1000,
+        3000,
+        7000,
+        12000,
+        "Infinity"
+      ],
+      "observed_factor_bands": [
+        1.0,
+        1.05,
+        1.1,
+        1.2,
+        1.5,
+        2.0,
+        3.0
+      ],
+      "temporal_holdout_only": true,
+      "value_bands": [
+        0,
+        10000,
+        100000,
+        1000000,
+        10000000,
+        "Infinity"
+      ]
+    },
+    "estimated_rates": {
+      "exists": true,
+      "mtime_ns": 1797588156516861867,
+      "path": "/home/saxena/Projects/vacoda/examples/data/interim/cif_fob/target_h5/cif_fob_runs/cif_fob_upper_limit_1p435/target_h5_cif_fob_estimated_rates.parquet",
+      "size_bytes": 620905
+    },
+    "implementation_sha256": "81d9d9e06bc2d7e450685192858a3a5386f06fa2e68ec631617ec16004482b49"
+  }
+}

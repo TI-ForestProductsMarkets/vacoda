@@ -1,0 +1,51 @@
+{
+  "artifact": {
+    "columns": [
+      "reporter",
+      "exporter",
+      "year",
+      "target_cmd",
+      "quantity_pred_kg",
+      "quantity_obs_kg",
+      "quantity_deviation_score",
+      "value_pred_usd",
+      "value_obs_usd",
+      "value_deviation_score",
+      "model_quantity",
+      "model_value"
+    ],
+    "file": "vacoda_target_h5_dataset.parquet",
+    "sha256": "7f90c57f77ed1e065feaedc318ab2c098252210e3746dc2f5546137ea3e25f0c",
+    "size_bytes": 170200
+  },
+  "audit": {
+    "fallback_hs6_codes": 0,
+    "fallback_prediction_rows": 0,
+    "n_rows": 5003,
+    "passed": true,
+    "path": "/home/saxena/Projects/vacoda/examples/data/release/target_h5/20261218_091138/audits/target_h5_release_audit.parquet",
+    "sha256": "0668b8cfd97551a377799c93c395345e3308a01a3c760902ad13a3ca9d93d0dd"
+  },
+  "data_dictionary": {
+    "file": "data_dictionary_standard.md",
+    "sha256": "eae51667f290bd53de52b8023de7ebb2f3d59d8f343c9fb7c5e0943a08c82960",
+    "size_bytes": 2690
+  },
+  "dataset": "VACODA",
+  "publication_policy": {
+    "enriched_prediction": "Original inference prediction preserved",
+    "fallback_model": "Fallback model when both HS6 and HS4 are unseen",
+    "imputation_method": "Preserved from Validation Prepared",
+    "model_prediction_available": "Original inference availability preserved",
+    "primary_model": "Selected embedding MLP for observations with HS6 or HS4 represented during model fitting",
+    "standard_prediction": "Original inference prediction preserved"
+  },
+  "run_id": "20261218_091138",
+  "scope": {
+    "max_year": 2025,
+    "min_year": 2017,
+    "target_hs": "H5"
+  },
+  "unit_value_reference_basis": "Must be verified against the Validation reference methodology",
+  "variant": "standard"
+}

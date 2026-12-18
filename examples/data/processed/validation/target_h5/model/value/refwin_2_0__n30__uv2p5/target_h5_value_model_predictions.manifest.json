@@ -1,0 +1,87 @@
+{
+  "artifact": {
+    "exists": true,
+    "mtime_ns": 1797588216726863641,
+    "path": "/home/saxena/Projects/vacoda/examples/data/processed/validation/target_h5/model/value/refwin_2_0__n30__uv2p5/target_h5_value_model_predictions.parquet",
+    "size_bytes": 24398
+  },
+  "artifact_name": "value_model_predictions",
+  "created_at": "2026-12-18T11:03:36",
+  "schema_version": 1,
+  "semantic_fingerprint": "b1f66a5c8d9d93693b9c25fe43b7b5cb0caefacb3ee790dc76da2084feefd95b",
+  "semantic_payload": {
+    "candidates": [
+      [
+        "emb_mlp_bs4096_lr0p001",
+        {
+          "enable": true,
+          "parameters": {
+            "batch_size": 4096,
+            "early_stopping": true,
+            "exporter_embedding_dim": 16,
+            "hidden_layer_1": 128,
+            "hidden_layer_2": 64,
+            "hs4_embedding_dim": 16,
+            "importer_embedding_dim": 16,
+            "internal_validation_fraction": 0.1,
+            "learning_rate": 0.001,
+            "loss": "mae",
+            "max_epochs": 70,
+            "min_delta": 0.001,
+            "patience": 5,
+            "product_embedding_dim": 32
+          },
+          "type": "embedding_mlp"
+        }
+      ],
+      [
+        "ridge",
+        {
+          "enable": true,
+          "parameters": {
+            "alpha": 1.0
+          },
+          "type": "ridge"
+        }
+      ]
+    ],
+    "exclude_latest_years": 1,
+    "features": {
+      "categorical": [
+        "exporter_iso",
+        "importer_iso",
+        "target_cmd",
+        "target_hs4"
+      ],
+      "exclude": [
+        "trade_value_reconciled_constant_usd"
+      ],
+      "numeric": {
+        "quantity_reconciled_kg": {
+          "transform": "log"
+        },
+        "year": {
+          "transform": "none"
+        }
+      }
+    },
+    "partition": "bilateral_pair_hash_parity",
+    "random_seed": 42,
+    "selection_metric": "mae_log",
+    "target": {
+      "column": "trade_value_reconciled_constant_usd",
+      "transform": "log"
+    },
+    "training_sample": {
+      "exists": true,
+      "mtime_ns": 1797588185266862714,
+      "path": "/home/saxena/Projects/vacoda/examples/data/processed/validation/target_h5/training/refwin_2_0__n30__uv2p5/comtrade_target_h5_training_sample.parquet",
+      "size_bytes": 1889639
+    },
+    "validation": {
+      "minimum_training_years": 5,
+      "strategy": "expanding_window",
+      "year_column": "year"
+    }
+  }
+}

@@ -1,0 +1,71 @@
+{
+  "artifact": {
+    "exists": true,
+    "mtime_ns": 1797588217955863678,
+    "path": "/home/saxena/Projects/vacoda/examples/data/processed/validation/target_h5/calibration/refwin_2_0__n30__uv2p5/target_h5_value_plausibility.parquet",
+    "size_bytes": 15730
+  },
+  "artifact_name": "value_deviation_reference",
+  "created_at": "2026-12-18T11:03:37",
+  "schema_version": 1,
+  "semantic_fingerprint": "5db67533651082587cc2e7f233fe1d745548ba2067e9daa8cced9a554920b48b",
+  "semantic_payload": {
+    "calibration_partition": "exclude_selection_keys_v1",
+    "features": {
+      "categorical": [
+        "exporter_iso",
+        "importer_iso",
+        "target_cmd",
+        "target_hs4"
+      ],
+      "exclude": [
+        "trade_value_reconciled_constant_usd"
+      ],
+      "numeric": {
+        "quantity_reconciled_kg": {
+          "transform": "log"
+        },
+        "year": {
+          "transform": "none"
+        }
+      }
+    },
+    "model": {
+      "enable": true,
+      "parameters": {
+        "alpha": 1.0
+      },
+      "type": "ridge"
+    },
+    "model_name": "ridge",
+    "random_seed": 42,
+    "selection_predictions": {
+      "exists": true,
+      "mtime_ns": 1797588216726863641,
+      "path": "/home/saxena/Projects/vacoda/examples/data/processed/validation/target_h5/model/value/refwin_2_0__n30__uv2p5/target_h5_value_model_predictions.parquet",
+      "size_bytes": 24398
+    },
+    "settings": {
+      "exclude_latest_years": 1,
+      "max_size_groups": 5,
+      "min_expected_rows_per_tail": 20,
+      "nominal_outside_rate": 0.05
+    },
+    "target": {
+      "column": "trade_value_reconciled_constant_usd",
+      "transform": "log"
+    },
+    "training_cutoff": 2.5,
+    "training_sample": {
+      "exists": true,
+      "mtime_ns": 1797588185266862714,
+      "path": "/home/saxena/Projects/vacoda/examples/data/processed/validation/target_h5/training/refwin_2_0__n30__uv2p5/comtrade_target_h5_training_sample.parquet",
+      "size_bytes": 1889639
+    },
+    "validation": {
+      "minimum_training_years": 5,
+      "strategy": "expanding_window",
+      "year_column": "year"
+    }
+  }
+}

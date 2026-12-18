@@ -1,0 +1,230 @@
+{
+  "categorical_predictors": [
+    "hs4_product_group"
+  ],
+  "estimator_class": "HistGradientBoostingRegressor",
+  "fitted_model_class": "FittedHGBModel",
+  "maximum_factor": 1.4347538771401211,
+  "maximum_training_year": 2025,
+  "minimum_factor": 1.0,
+  "minimum_training_year": 2017,
+  "model_name": "hist_gradient_boosting_weighted",
+  "prediction_rows": 5003,
+  "predictor_set_name": "model_5_full_history",
+  "predictors": [
+    "log_distance",
+    "log_distance_squared",
+    "contiguity",
+    "exporter_landlocked",
+    "importer_landlocked",
+    "log_product_median_unit_value",
+    "year",
+    "log_oil_price_x_log_distance",
+    "log_lagged_bilateral_trade_value",
+    "log_lagged_pair_product_trade_value",
+    "lagged_pair_median_factor",
+    "years_since_latest_pair_factor",
+    "lagged_pair_product_median_factor",
+    "log_exporter_gdp",
+    "log_importer_gdp",
+    "gatt_pair",
+    "wto_pair",
+    "eu_pair",
+    "fta_wto",
+    "hs4_product_group"
+  ],
+  "python_version": "3.12.3",
+  "run_name": "hist_gradient_boosting_weighted__model_5_full_history",
+  "semantic_fingerprint": "34510f9a4afa8d48a089213dde1f3aaf0f2d6a1d46dede0506767e6c685efb0c",
+  "semantic_payload": {
+    "artifact": "cif_fob_model_checkpoint",
+    "common": {
+      "cache_version": 2,
+      "sample_definition": {
+        "exclude_proxy_weights": true,
+        "maximum_factor": 1.4347538771401211,
+        "minimum_evidence_value_usd": 0.0,
+        "minimum_factor": 1.0,
+        "representation_weighting": {
+          "value_band": {
+            "boundaries_usd": [
+              10000,
+              100000,
+              1000000,
+              10000000
+            ],
+            "enabled": true,
+            "maximum_weight": 3.0,
+            "minimum_weight": 0.25,
+            "normalize_mean_to_one": true
+          }
+        },
+        "source_weights": {
+          "direct_estimated_weight": 0.75,
+          "direct_reported_weight": 1.0,
+          "mirror_estimated_weight": 0.25,
+          "mirror_reported_weight": 0.5
+        },
+        "training_factor_sources": [
+          "direct"
+        ]
+      },
+      "scope": {
+        "max_year": 2025,
+        "min_year": 2017,
+        "target_hs": "H5"
+      },
+      "validation": {
+        "latest_holdout_year": 2025,
+        "strategy": "latest_year",
+        "temporal_backtest": {
+          "enabled": true,
+          "metrics": [
+            "median_ape",
+            "mean_ape",
+            "p90_ape",
+            "p95_ape",
+            "rmse_log_factor",
+            "r2_log_factor",
+            "spearman_correlation",
+            "observed_p95",
+            "predicted_p95",
+            "upper_tail_median_ape",
+            "upper_tail_p90_ape"
+          ],
+          "minimum_training_years": 4,
+          "output": {
+            "fold_product": "temporal_validation_folds",
+            "summary_product": "temporal_validation_summary"
+          },
+          "strategy": "expanding_window",
+          "upper_tail_threshold": 1.25,
+          "validation_years": []
+        },
+        "validation_years": [
+          2021,
+          2022,
+          2023,
+          2024,
+          2025
+        ]
+      }
+    },
+    "data": {
+      "prediction": {
+        "columns": [
+          "year",
+          "exporter_iso",
+          "importer_iso",
+          "target_cmd",
+          "estimation_evidence_value",
+          "log_distance",
+          "log_distance_squared",
+          "contiguity",
+          "exporter_landlocked",
+          "importer_landlocked",
+          "log_product_median_unit_value",
+          "log_oil_price_x_log_distance",
+          "log_lagged_bilateral_trade_value",
+          "log_lagged_pair_product_trade_value",
+          "lagged_pair_median_factor",
+          "years_since_latest_pair_factor",
+          "lagged_pair_product_median_factor",
+          "log_exporter_gdp",
+          "log_importer_gdp",
+          "gatt_pair",
+          "wto_pair",
+          "eu_pair",
+          "fta_wto",
+          "hs4_product_group"
+        ],
+        "rows": 5003,
+        "semantic_sha256": "e81451fa66cceb3d49982bfa63d9cfd293a080029e7025ade7d2f9cf58c8e4ef"
+      },
+      "training": {
+        "columns": [
+          "year",
+          "exporter_iso",
+          "importer_iso",
+          "target_cmd",
+          "observed_cif_fob_factor",
+          "estimation_source_weight",
+          "estimation_evidence_value",
+          "log_distance",
+          "log_distance_squared",
+          "contiguity",
+          "exporter_landlocked",
+          "importer_landlocked",
+          "log_product_median_unit_value",
+          "log_oil_price_x_log_distance",
+          "log_lagged_bilateral_trade_value",
+          "log_lagged_pair_product_trade_value",
+          "lagged_pair_median_factor",
+          "years_since_latest_pair_factor",
+          "lagged_pair_product_median_factor",
+          "log_exporter_gdp",
+          "log_importer_gdp",
+          "gatt_pair",
+          "wto_pair",
+          "eu_pair",
+          "fta_wto",
+          "hs4_product_group"
+        ],
+        "rows": 346,
+        "semantic_sha256": "b507c2e1233c80fd80b97e8e8dd998ddba92eb0e26db3aeb2e825af466fc11d0"
+      }
+    },
+    "run": {
+      "categorical_predictors": [
+        "hs4_product_group"
+      ],
+      "model_config": {
+        "categorical_predictors": [],
+        "enabled": true,
+        "estimator_type": "hgb",
+        "l2_regularization": 0.0,
+        "learning_rate": 0.05,
+        "loss": "absolute_error",
+        "max_bins": 255,
+        "max_iter": 300,
+        "max_leaf_nodes": 63,
+        "min_samples_leaf": 20,
+        "name": "hist_gradient_boosting_weighted",
+        "output_prefix": "hgb_wgt",
+        "random_state": 42,
+        "sample_weighting": {
+          "method": "value_band_weighting"
+        },
+        "target_transformation": "log",
+        "type": "machine_learning"
+      },
+      "model_name": "hist_gradient_boosting_weighted",
+      "predictor_set_name": "model_5_full_history",
+      "predictors": [
+        "log_distance",
+        "log_distance_squared",
+        "contiguity",
+        "exporter_landlocked",
+        "importer_landlocked",
+        "log_product_median_unit_value",
+        "year",
+        "log_oil_price_x_log_distance",
+        "log_lagged_bilateral_trade_value",
+        "log_lagged_pair_product_trade_value",
+        "lagged_pair_median_factor",
+        "years_since_latest_pair_factor",
+        "lagged_pair_product_median_factor",
+        "log_exporter_gdp",
+        "log_importer_gdp",
+        "gatt_pair",
+        "wto_pair",
+        "eu_pair",
+        "fta_wto",
+        "hs4_product_group"
+      ],
+      "run_name": "hist_gradient_boosting_weighted__model_5_full_history"
+    }
+  },
+  "sklearn_version": "1.8.0",
+  "training_rows": 346
+}

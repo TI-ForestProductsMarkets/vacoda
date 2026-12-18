@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "step_name": "country_reliability",
+  "run_id": "20261218_091219",
+  "config": {
+    "sha256": "fbf31110f6eec0bf3e9487e6445529f4569c3850f7d90baee3fce8970c93f14d",
+    "excluded_paths": [
+      "engine.threads"
+    ]
+  },
+  "input": {
+    "reliability_evidence": {
+      "path": "/home/saxena/Projects/vacoda/examples/data/interim/trade_sync/target_h5/reliability/target_h5_trade_sync_reliability_evidence.parquet",
+      "exists": true,
+      "size_bytes": 1021267,
+      "mtime_ns": 1797588174774862405,
+      "sha256": "d04b6e1aebb5d7d8919a24ed177f86621f5e621600c3fa044c2cb989ab16f3a2"
+    }
+  },
+  "output": {
+    "path": "/home/saxena/Projects/vacoda/examples/data/interim/trade_sync/target_h5/reliability/target_h5_trade_sync_country_reliability.parquet",
+    "exists": true,
+    "size_bytes": 18897,
+    "mtime_ns": 1797588174944862410,
+    "sha256": "ab289cb8276356292f2a1119a47233d5cd4f3498e793cb4e5c79d8c12255e527"
+  }
+}

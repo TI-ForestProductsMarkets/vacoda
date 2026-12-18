@@ -1,0 +1,4 @@
+conversion_need,mapping_category,source_hs,n_source_codes,n_target_codes,n_rows,value_total,share_rows,share_value
+easy_without_weights,1:1,H6,6,6,11625,198123035013.21,0.32322193182450093,0.30662715709385624
+easy_without_weights,already_target,H5,8,8,20232,361136339532.4376,0.5625312795417895,0.5589163779301568
+easy_without_weights,n:1,H6,2,2,4109,86877245873.02582,0.11424678863370961,0.13445646497598673

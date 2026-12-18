@@ -1,0 +1,17 @@
+check,passed,value,expected,details
+output_non_empty,True,5003,> 0,
+row_count_preserved,True,5003,5003,
+input_columns_preserved,True,,no missing input columns,
+deflator_unique_by_year,True,0,0,
+deflator_values_valid,True,0,0,
+deflator_coverage_complete,True,0,0,
+output_deflator_matches_reference,True,0,0,
+reference_year_deflator_available,True,1,1,reference_deflator=122.361624831936
+deflation_factor_correct,True,0,0,
+reference_year_factor_is_one,True,0,0,
+input_rows_preserved_exactly,True,0,0,missing_from_output=0; extra_in_output=0
+null_nominal_propagates_to_constant,True,0,0,
+constant_value_correct,True,0,0,
+positive_nominal_remains_positive,True,0,0,
+generated_values_finite,True,0,0,
+cif_fob_unresolved_values_preserved,True,0,0,unresolved_rows=0

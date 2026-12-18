@@ -1,0 +1,17 @@
+first_year,last_year,source_hs,source_cmd,target_hs,n_target_codes,target_codes,relationship_original,actual_mapping_category,conversion_need,is_simple_without_weights,requires_weights,group_ids,n_rows,value_total
+2017,2021,H5,470321,H5,1,470321,,already_target,easy_without_weights,True,False,,3522,180352856744.82755
+2017,2021,H5,440712,H5,1,440712,,already_target,easy_without_weights,True,False,,2815,94058002185.49515
+2017,2021,H5,441011,H5,1,441011,,already_target,easy_without_weights,True,False,,3907,35811990172.67596
+2017,2021,H5,440711,H5,1,440711,,already_target,easy_without_weights,True,False,,2838,29444234323.256016
+2017,2021,H5,441231,H5,1,441231,,already_target,easy_without_weights,True,False,,2656,12845943174.294962
+2017,2021,H5,440131,H5,1,440131,,already_target,easy_without_weights,True,False,,2511,7577772476.617991
+2017,2021,H5,440111,H5,1,440111,,already_target,easy_without_weights,True,False,,948,654937165.7719997
+2017,2021,H5,440112,H5,1,440112,,already_target,easy_without_weights,True,False,,1035,390603289.49799913
+2022,2025,H6,470321,H5,1,470321,1:1,actual_to_single_target,easy_without_weights,True,False,,2312,144505327225.55402
+2022,2025,H6,440712,H5,1,440712,n:1,actual_to_single_target,easy_without_weights,True,False,,2020,65725430404.77583
+2022,2025,H6,441011,H5,1,441011,1:1,actual_to_single_target,easy_without_weights,True,False,,3104,29645373608.549004
+2022,2025,H6,440711,H5,1,440711,n:1,actual_to_single_target,easy_without_weights,True,False,,2089,21151815468.24999
+2022,2025,H6,440131,H5,1,440131,1:1,actual_to_single_target,easy_without_weights,True,False,,2475,13115948228.111975
+2022,2025,H6,441231,H5,1,441231,1:1,actual_to_single_target,easy_without_weights,True,False,,1899,9906701448.678
+2022,2025,H6,440111,H5,1,440111,1:1,actual_to_single_target,easy_without_weights,True,False,,834,542028841.4370008
+2022,2025,H6,440112,H5,1,440112,1:1,actual_to_single_target,easy_without_weights,True,False,,1001,407655660.8799993

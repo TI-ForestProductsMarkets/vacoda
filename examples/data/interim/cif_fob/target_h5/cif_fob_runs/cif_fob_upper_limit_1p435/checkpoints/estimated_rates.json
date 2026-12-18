@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "step_name": "estimated_rates",
+  "run_id": "20261217_151045",
+  "config": {
+    "sha256": "f94dd3bca7df17b9ad01f853facc8857e45c320057e806cc38aa242e6f38f750",
+    "excluded_paths": []
+  },
+  "input": {
+    "training_features": {
+      "path": "/home/saxena/Projects/vacoda/examples/data/interim/cif_fob/target_h5/target_h5_cif_fob_training_features.parquet",
+      "exists": true,
+      "size_bytes": 661894,
+      "mtime_ns": 1797504662054613858,
+      "sha256": null
+    }
+  },
+  "output_path": "/home/saxena/Projects/vacoda/examples/data/interim/cif_fob/target_h5/cif_fob_runs/cif_fob_upper_limit_1p435/target_h5_cif_fob_estimated_rates.parquet",
+  "output": {
+    "path": "/home/saxena/Projects/vacoda/examples/data/interim/cif_fob/target_h5/cif_fob_runs/cif_fob_upper_limit_1p435/target_h5_cif_fob_estimated_rates.parquet",
+    "exists": true,
+    "size_bytes": 619649,
+    "mtime_ns": 1797512780260853107,
+    "sha256": "be5b4ab602d452e019cc5ad835e8301c9d4a2504f487910e502defbcd08b0b51"
+  }
+}
